@@ -2744,6 +2744,14 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 28990710}
     - target: {fileID: 7665077117738204823, guid: 9d71d35676729694a8ff9aaa51b5c76d, type: 3}
+      propertyPath: ammoPickupPrefab
+      value: 
+      objectReference: {fileID: 3231136795572343209, guid: cfbbca40d1977374d92349f099cb0bdc, type: 3}
+    - target: {fileID: 7665077117738204823, guid: 9d71d35676729694a8ff9aaa51b5c76d, type: 3}
+      propertyPath: healthPickupPrefab
+      value: 
+      objectReference: {fileID: 2854904582937881600, guid: eff1547248f5c734dbfdfa97bdc4fd53, type: 3}
+    - target: {fileID: 7665077117738204823, guid: 9d71d35676729694a8ff9aaa51b5c76d, type: 3}
       propertyPath: pickupSpawnPoints.Array.size
       value: 2
       objectReference: {fileID: 0}
@@ -3731,6 +3739,14 @@ PrefabInstance:
     - target: {fileID: 7866302759521684912, guid: 88207529fb9646d41936a7f7c766546e, type: 3}
       propertyPath: m_IsActive
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8193529193397176936, guid: 88207529fb9646d41936a7f7c766546e, type: 3}
+      propertyPath: betweenWaveDelay
+      value: 10
+      objectReference: {fileID: 0}
+    - target: {fileID: 8193529193397176936, guid: 88207529fb9646d41936a7f7c766546e, type: 3}
+      propertyPath: rangedEnemyStartWave
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 8193529193397176936, guid: 88207529fb9646d41936a7f7c766546e, type: 3}
       propertyPath: spawnPoints.Array.size
@@ -8984,11 +9000,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4151559095525055403, guid: 8faab5424da4dd34c9c94d8d8f984f32, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 12.94
+      value: 2.57
       objectReference: {fileID: 0}
     - target: {fileID: 5973708622377168349, guid: 8faab5424da4dd34c9c94d8d8f984f32, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 13.54
+      value: 14.88
       objectReference: {fileID: 0}
     - target: {fileID: 5973708622377168349, guid: 8faab5424da4dd34c9c94d8d8f984f32, type: 3}
       propertyPath: m_LocalPosition.y
@@ -8996,7 +9012,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5973708622377168349, guid: 8faab5424da4dd34c9c94d8d8f984f32, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -15.96
+      value: -3.4
       objectReference: {fileID: 0}
     - target: {fileID: 6960674551557033283, guid: 8faab5424da4dd34c9c94d8d8f984f32, type: 3}
       propertyPath: m_LocalPosition.x
@@ -25652,10 +25668,38 @@ PrefabInstance:
       propertyPath: m_Name
       value: GamplayHUD
       objectReference: {fileID: 0}
+    - target: {fileID: 4796439826422704744, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 520
+      objectReference: {fileID: 0}
+    - target: {fileID: 4796439826422704744, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 120
+      objectReference: {fileID: 0}
+    - target: {fileID: 5290304135177498473, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 516
+      objectReference: {fileID: 0}
+    - target: {fileID: 5290304135177498473, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 116
+      objectReference: {fileID: 0}
+    - target: {fileID: 5290304135177498473, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: -12
+      objectReference: {fileID: 0}
     - target: {fileID: 6407587651276862687, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
       propertyPath: playerHealth
       value: 
       objectReference: {fileID: 28990710}
+    - target: {fileID: 6941315984047845892, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 500
+      objectReference: {fileID: 0}
+    - target: {fileID: 6941315984047845892, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 100
+      objectReference: {fileID: 0}
     - target: {fileID: 8665399868490190568, guid: e8c0455dfebc01b499a44f07fd20f4b3, type: 3}
       propertyPath: weaponController
       value: 

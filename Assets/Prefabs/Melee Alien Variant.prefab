@@ -106,8 +106,8 @@ MonoBehaviour:
   enemyAnimator: {fileID: 735335160224685820}
   playerTarget: {fileID: 0}
   attackRange: 2
-  attackDamage: 20
-  attackCooldown: 1.5
+  attackDamage: 5
+  attackCooldown: 2
   attackHitDelay: 0.4
   pathUpdateInterval: 0.2
   rotationSpeed: 360
@@ -132,10 +132,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
   maxHealth: 100
   deathDespawnDelay: 4
+  dropAmmoOnDeath: 0
+  ammoDropPrefab: {fileID: 0}
+  ammoDropHeight: 0.5
   enemyAudioSource: {fileID: 0}
-  damageSounds: []
+  damageSounds:
+  - {fileID: 8300000, guid: 6d84cd8c6974729429c6885e72212af4, type: 3}
   damageVolume: 0.8
-  deathSound: {fileID: 0}
+  deathSound: {fileID: 8300000, guid: 05b752022ca91bd4c8d3421efb8470c6, type: 3}
   deathVolume: 0.9
 --- !u!136 &7122424005343362542
 CapsuleCollider:

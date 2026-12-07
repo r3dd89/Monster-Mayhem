@@ -3,8 +3,8 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// Updates the gameplay HUD with the current wave
-/// and the number of enemies remaining.
+/// Updates the gameplay HUD with the starting objective,
+/// current wave, and number of enemies remaining.
 /// Gets wave information from the WaveSpawner.
 /// </summary>
 public class WaveHUD : MonoBehaviour
@@ -26,6 +26,7 @@ public class WaveHUD : MonoBehaviour
     private int lastTotalWaves = -1;
     private int lastEnemyCount = -1;
     private bool lastVictoryState;
+    private bool lastWaveSpawnerActive;
 
     #endregion
 
@@ -34,9 +35,13 @@ public class WaveHUD : MonoBehaviour
     private void Awake()
     {
         // Find the WaveSpawner if one was not assigned.
+        // Include inactive objects because the Wave Manager
+        // remains disabled until the security door opens.
         if (waveSpawner == null)
         {
-            waveSpawner = FindFirstObjectByType<WaveSpawner>();
+            waveSpawner = FindFirstObjectByType<WaveSpawner>(
+                FindObjectsInactive.Include
+            );
         }
     }
 
@@ -57,8 +62,8 @@ public class WaveHUD : MonoBehaviour
     #region Wave Display
 
     /// <summary>
-    /// Displays the current wave number and total waves.
-    /// Shows a victory message when all waves are completed.
+    /// Displays the starting objective, current wave,
+    /// total waves, and victory message.
     /// </summary>
     private void UpdateWaveText()
     {
@@ -70,11 +75,14 @@ public class WaveHUD : MonoBehaviour
         int currentWave = waveSpawner.CurrentWave;
         int totalWaves = waveSpawner.TotalWaves;
         bool isVictory = waveSpawner.IsVictory;
+        bool isWaveSpawnerActive =
+            waveSpawner.isActiveAndEnabled;
 
-        // Only update the text when the wave changes.
+        // Only update the text when the gameplay state changes.
         if (currentWave == lastWave &&
             totalWaves == lastTotalWaves &&
-            isVictory == lastVictoryState)
+            isVictory == lastVictoryState &&
+            isWaveSpawnerActive == lastWaveSpawnerActive)
         {
             return;
         }
@@ -82,17 +90,28 @@ public class WaveHUD : MonoBehaviour
         lastWave = currentWave;
         lastTotalWaves = totalWaves;
         lastVictoryState = isVictory;
+        lastWaveSpawnerActive = isWaveSpawnerActive;
 
         if (isVictory)
         {
             waveText.text = "VICTORY!";
         }
+        else if (!isWaveSpawnerActive)
+        {
+            // Guide the player toward the security door
+            // before the Wave Manager becomes active.
+            waveText.text =
+                "GET READY!\n" +
+                "<size=60%>Open the security door to begin.</size>";
+        }
         else if (currentWave == 0)
         {
+            // The door is open, but combat has not started.
             waveText.text = "GET READY!";
         }
         else
         {
+            // Display the active wave and total wave count.
             waveText.text =
                 "WAVE " + currentWave + " / " + totalWaves;
         }

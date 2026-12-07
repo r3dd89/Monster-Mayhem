@@ -4950,8 +4950,8 @@ MonoBehaviour:
   damage: 20
   fireRange: 100
   fireInterval: 0.25
-  magazineSize: 12
-  startingReserveAmmo: 48
+  magazineSize: 15
+  startingReserveAmmo: 30
   reloadDuration: 1.5
   automaticReload: 1
   soldierAnimator: {fileID: 95627355713616040}

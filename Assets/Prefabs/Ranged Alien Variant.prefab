@@ -1406,10 +1406,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
   maxHealth: 100
   deathDespawnDelay: 4
+  dropAmmoOnDeath: 1
+  ammoDropPrefab: {fileID: 3231136795572343209, guid: cfbbca40d1977374d92349f099cb0bdc, type: 3}
+  ammoDropHeight: 0.5
   enemyAudioSource: {fileID: 0}
-  damageSounds: []
+  damageSounds:
+  - {fileID: 8300000, guid: b4cf4f9c7dc24ad45877a969642aa968, type: 3}
   damageVolume: 0.8
-  deathSound: {fileID: 0}
+  deathSound: {fileID: 8300000, guid: f129e897b924b6241922a9c9a325253e, type: 3}
   deathVolume: 0.9
 --- !u!136 &636920640886414092
 CapsuleCollider:

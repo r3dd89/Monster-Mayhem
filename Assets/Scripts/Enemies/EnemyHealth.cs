@@ -4,8 +4,9 @@ using UnityEngine.AI;
 
 /// <summary>
 /// Manages enemy health, incoming damage, and death behavior.
-/// Coordinates death animations, damage sounds, and death sounds
-/// before removing the character from the scene.
+/// Coordinates death animations, damage sounds, death sounds,
+/// and optional ammunition drops before removing the character
+/// from the scene.
 /// </summary>
 public class EnemyHealth : MonoBehaviour
 {
@@ -18,6 +19,19 @@ public class EnemyHealth : MonoBehaviour
     [Header("Death Settings")]
     [SerializeField, Min(0f)]
     private float deathDespawnDelay = 4f;
+
+    [Header("Ammo Drop Settings")]
+    [Tooltip("Determines whether this enemy drops ammunition upon death.")]
+    [SerializeField]
+    private bool dropAmmoOnDeath = false;
+
+    [Tooltip("The ammunition pickup spawned when this enemy dies.")]
+    [SerializeField]
+    private GameObject ammoDropPrefab;
+
+    [Tooltip("Vertical offset from the enemy's position.")]
+    [SerializeField, Min(0f)]
+    private float ammoDropHeight = 0.5f;
 
     [Header("Audio References")]
     [SerializeField]
@@ -175,7 +189,8 @@ public class EnemyHealth : MonoBehaviour
 
     /// <summary>
     /// Disables enemy combat and navigation, triggers the
-    /// death animation, and schedules object removal.
+    /// death animation, spawns optional ammunition,
+    /// and schedules object removal.
     /// </summary>
     private void Die()
     {
@@ -220,10 +235,45 @@ public class EnemyHealth : MonoBehaviour
             enemyAnimator.SetBool(DeadHash, true);
         }
 
+        // Spawn ammunition if enabled for this enemy.
+        DropAmmo();
+
         Debug.Log($"{gameObject.name} defeated.");
 
         // Allow the death animation to play before cleanup.
         Destroy(gameObject, deathDespawnDelay);
+    }
+
+    #endregion
+
+    #region Ammo Drop Handling
+
+    /// <summary>
+    /// Spawns an ammunition pickup at the defeated enemy's
+    /// position when ammunition drops are enabled.
+    /// </summary>
+    private void DropAmmo()
+    {
+        // Only enemies configured to drop ammunition
+        // should execute the spawning operation.
+        if (!dropAmmoOnDeath || ammoDropPrefab == null)
+        {
+            return;
+        }
+
+        // Position the pickup above the enemy's origin.
+        Vector3 dropPosition =
+            transform.position + Vector3.up * ammoDropHeight;
+
+        // Spawn independently of the enemy so the pickup
+        // remains available after the enemy is destroyed.
+        Instantiate(
+            ammoDropPrefab,
+            dropPosition,
+            Quaternion.identity
+        );
+
+        // TODO: Add an ammunition drop visual effect.
     }
 
     #endregion

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Spawns health and ammunition pickups when a new wave begins.
+/// Spawns health and ammunition pickups when eligible waves begin.
 /// Uncollected pickups remain available between waves.
 /// </summary>
 public class PickupSpawner : MonoBehaviour
@@ -26,6 +26,13 @@ public class PickupSpawner : MonoBehaviour
     [SerializeField, Min(0)] private int ammoPickupsPerWave = 1;
     [SerializeField, Min(1)] private int maxActivePickups = 4;
 
+    [Header("Spawn Timing")]
+    [Tooltip("The first wave that allows health pickups to spawn.")]
+    [SerializeField, Min(1)] private int healthStartingWave = 2;
+
+    [Tooltip("The first wave that allows ammunition pickups to spawn.")]
+    [SerializeField, Min(1)] private int ammoStartingWave = 2;
+
     #endregion
 
     #region Private Fields
@@ -47,6 +54,13 @@ public class PickupSpawner : MonoBehaviour
             return;
         }
 
+        // Prevent pickups from spawning before the Wave Manager
+        // is activated by the arena door.
+        if (!waveSpawner.isActiveAndEnabled)
+        {
+            return;
+        }
+
         // Do not spawn supplies after defeat or victory.
         if (playerHealth.IsDead || waveSpawner.IsVictory)
         {
@@ -55,13 +69,14 @@ public class PickupSpawner : MonoBehaviour
 
         int currentWave = waveSpawner.CurrentWave;
 
-        // The first wave has not started yet.
+        // The first wave has not started, or the waves have reset.
         if (currentWave <= 0)
         {
+            lastProcessedWave = 0;
             return;
         }
 
-        // Ignore waves that have already received supplies.
+        // Ignore waves that have already been processed.
         if (currentWave == lastProcessedWave)
         {
             return;
@@ -76,7 +91,8 @@ public class PickupSpawner : MonoBehaviour
         // Record the wave before spawning to prevent duplicates.
         lastProcessedWave = currentWave;
 
-        SpawnWavePickups();
+        // Spawn only the supplies permitted for the current wave.
+        SpawnWavePickups(currentWave);
     }
 
     #endregion
@@ -85,22 +101,30 @@ public class PickupSpawner : MonoBehaviour
 
     /// <summary>
     /// Attempts to spawn ammunition and health pickups
-    /// while respecting available locations and the active limit.
+    /// based on the current wave, available locations,
+    /// and maximum active pickup limit.
     /// </summary>
-    private void SpawnWavePickups()
+    private void SpawnWavePickups(int currentWave)
     {
         // Collect spawn locations that do not hold a pickup.
         RefreshAvailableSpawnPoints();
 
         // Prioritize ammunition if only one location is available.
-        for (int i = 0; i < ammoPickupsPerWave; i++)
+        if (currentWave >= ammoStartingWave)
         {
-            SpawnPickup(ammoPickupPrefab);
+            for (int i = 0; i < ammoPickupsPerWave; i++)
+            {
+                SpawnPickup(ammoPickupPrefab);
+            }
         }
 
-        for (int i = 0; i < healthPickupsPerWave; i++)
+        // Spawn health only after its configured starting wave.
+        if (currentWave >= healthStartingWave)
         {
-            SpawnPickup(healthPickupPrefab);
+            for (int i = 0; i < healthPickupsPerWave; i++)
+            {
+                SpawnPickup(healthPickupPrefab);
+            }
         }
     }
 
