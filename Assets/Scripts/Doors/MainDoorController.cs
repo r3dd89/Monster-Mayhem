@@ -1,4 +1,3 @@
-
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Events;
@@ -8,6 +7,7 @@ using UnityEngine.InputSystem;
 /// Controls the interactive main door in Monster Mayhem.
 /// Press E to open it. The door automatically closes
 /// after a delay when the player leaves its trigger area.
+/// Displays an interaction prompt when the door can be opened.
 /// </summary>
 [RequireComponent(typeof(BoxCollider))]
 public class MainDoorController : MonoBehaviour
@@ -27,6 +27,10 @@ public class MainDoorController : MonoBehaviour
     [Space(10)]
     [Header("Interaction Settings")]
     [SerializeField] private Key interactionKey = Key.E;
+
+    [Space(10)]
+    [Header("Interaction Prompt")]
+    [SerializeField] private GameObject interactionPrompt;
 
     [Space(10)]
     [Header("Door Opening Settings")]
@@ -123,10 +127,19 @@ public class MainDoorController : MonoBehaviour
                     additionalMovingParts[i].position;
             }
         }
+
+        // Keep the interaction prompt hidden at startup.
+        if (interactionPrompt != null)
+        {
+            interactionPrompt.SetActive(false);
+        }
     }
 
     private void Update()
     {
+        // Update the interaction prompt every frame.
+        UpdateInteractionPrompt();
+
         // Ignore interaction while the door is moving
         // or already open.
         if (isOpening || isClosing || isOpen)
@@ -157,6 +170,13 @@ public class MainDoorController : MonoBehaviour
     private void OnDisable()
     {
         nearbyPlayer = null;
+
+        // Prevent the prompt from remaining visible
+        // if the door controller is disabled.
+        if (interactionPrompt != null)
+        {
+            interactionPrompt.SetActive(false);
+        }
     }
 
     #endregion
@@ -200,13 +220,43 @@ public class MainDoorController : MonoBehaviour
         }
 
         nearbyPlayer = detectedPlayer;
-
-        // TODO: Display "Press E to Open" on the HUD.
     }
 
     private bool IsPlayerNearby()
     {
         return nearbyPlayer != null && !nearbyPlayer.IsDead;
+    }
+
+    #endregion
+
+    #region Interaction Prompt
+
+    /// <summary>
+    /// Shows the interaction prompt only when the player
+    /// is nearby, alive, and the door can be opened.
+    /// </summary>
+    private void UpdateInteractionPrompt()
+    {
+        // A missing prompt reference should not
+        // prevent the door from functioning.
+        if (interactionPrompt == null)
+        {
+            return;
+        }
+
+        bool canInteract =
+            doorPanel != null &&
+            IsPlayerNearby() &&
+            !isOpening &&
+            !isClosing &&
+            !isOpen;
+
+        // Only update the GameObject when its
+        // visibility actually needs to change.
+        if (interactionPrompt.activeSelf != canInteract)
+        {
+            interactionPrompt.SetActive(canInteract);
+        }
     }
 
     #endregion
@@ -225,6 +275,9 @@ public class MainDoorController : MonoBehaviour
         }
 
         isOpening = true;
+
+        // Hide the prompt as soon as opening begins.
+        UpdateInteractionPrompt();
 
         StartCoroutine(DoorCycleRoutine());
     }

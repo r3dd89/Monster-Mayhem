@@ -4,8 +4,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Manages the main menu and loads the gameplay scene
-/// when the player selects Start Game.
+/// Manages the Monster Mayhem main menu.
+/// Handles starting the game and quitting the application.
 /// </summary>
 public class MainMenuUI : MonoBehaviour
 {
@@ -14,8 +14,10 @@ public class MainMenuUI : MonoBehaviour
     [Header("Scene Settings")]
     [SerializeField] private string gameplaySceneName = "SampleScene";
 
+    [Space(10)]
     [Header("Menu Buttons")]
     [SerializeField] private Button startButton;
+    [SerializeField] private Button quitButton;
 
     #endregion
 
@@ -35,14 +37,26 @@ public class MainMenuUI : MonoBehaviour
         {
             startButton.onClick.AddListener(StartGame);
         }
+
+        // Connect the Quit Game button.
+        if (quitButton != null)
+        {
+            quitButton.onClick.AddListener(QuitGame);
+        }
     }
 
     private void OnDestroy()
     {
-        // Remove the button callback when the menu closes.
+        // Remove the Start Game callback when the menu closes.
         if (startButton != null)
         {
             startButton.onClick.RemoveListener(StartGame);
+        }
+
+        // Remove the Quit Game callback when the menu closes.
+        if (quitButton != null)
+        {
+            quitButton.onClick.RemoveListener(QuitGame);
         }
     }
 
@@ -76,6 +90,25 @@ public class MainMenuUI : MonoBehaviour
 
         // Load the gameplay scene.
         SceneManager.LoadScene(gameplaySceneName);
+    }
+
+    #endregion
+
+    #region Application Management
+
+    /// <summary>
+    /// Closes Monster Mayhem when Quit Game is selected.
+    /// Stops Play Mode when testing inside the Unity Editor.
+    /// </summary>
+    public void QuitGame()
+    {
+#if UNITY_EDITOR
+        // Stop Play Mode when testing inside Unity.
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        // Close the standalone application.
+        Application.Quit();
+#endif
     }
 
     #endregion
