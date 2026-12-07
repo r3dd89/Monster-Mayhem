@@ -1,10 +1,10 @@
-
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Displays the pause menu and handles
-/// Resume, Restart, and Main Menu buttons.
+/// Displays the pause menu and handles Resume,
+/// Options, Restart, and Main Menu buttons.
+/// Keeps gameplay paused while adjusting settings.
 /// </summary>
 public class PauseMenuUI : MonoBehaviour
 {
@@ -20,32 +20,83 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private Button restartButton;
     [SerializeField] private Button mainMenuButton;
 
+    [Header("Options Menu UI")]
+
+    [Tooltip("Panel containing the pause menu settings.")]
+    [SerializeField] private GameObject optionsPanel;
+
+    [Tooltip("Button used to open the Options panel.")]
+    [SerializeField] private Button optionsButton;
+
+    [Tooltip("Button used to return to the Pause panel.")]
+    [SerializeField] private Button optionsBackButton;
+
+    [Tooltip("Component responsible for saving game settings.")]
+    [SerializeField] private OptionsMenu optionsMenu;
+
+    #endregion
+
+    #region Public Properties
+
+    /// <summary>
+    /// Indicates whether the pause Options panel is open.
+    /// </summary>
+    public bool IsOptionsOpen =>
+        optionsPanel != null &&
+        optionsPanel.activeInHierarchy;
+
     #endregion
 
     #region Unity Lifecycle Methods
 
     private void Awake()
     {
-        // Hide the pause panel when gameplay begins.
+        // Hide both panels when gameplay begins.
         if (pausePanel != null)
         {
             pausePanel.SetActive(false);
         }
 
-        // Register button callbacks.
+        if (optionsPanel != null)
+        {
+            optionsPanel.SetActive(false);
+        }
+
+        // Register the existing pause menu callbacks.
         if (resumeButton != null)
         {
-            resumeButton.onClick.AddListener(OnResumeClicked);
+            resumeButton.onClick.AddListener(
+                OnResumeClicked
+            );
         }
 
         if (restartButton != null)
         {
-            restartButton.onClick.AddListener(OnRestartClicked);
+            restartButton.onClick.AddListener(
+                OnRestartClicked
+            );
         }
 
         if (mainMenuButton != null)
         {
-            mainMenuButton.onClick.AddListener(OnMainMenuClicked);
+            mainMenuButton.onClick.AddListener(
+                OnMainMenuClicked
+            );
+        }
+
+        // Register the Options menu callbacks.
+        if (optionsButton != null)
+        {
+            optionsButton.onClick.AddListener(
+                OnOptionsClicked
+            );
+        }
+
+        if (optionsBackButton != null)
+        {
+            optionsBackButton.onClick.AddListener(
+                OnOptionsBackClicked
+            );
         }
     }
 
@@ -54,16 +105,19 @@ public class PauseMenuUI : MonoBehaviour
         // Listen for changes to the current game state.
         if (gameManager != null)
         {
-            gameManager.GameStateChanged += HandleGameStateChanged;
+            gameManager.GameStateChanged +=
+                HandleGameStateChanged;
         }
     }
 
     private void Start()
     {
-        // Synchronize the pause panel with the game state.
+        // Synchronize the pause panels with the game state.
         if (gameManager != null)
         {
-            HandleGameStateChanged(gameManager.CurrentState);
+            HandleGameStateChanged(
+                gameManager.CurrentState
+            );
         }
     }
 
@@ -72,7 +126,8 @@ public class PauseMenuUI : MonoBehaviour
         // Remove the game-state listener.
         if (gameManager != null)
         {
-            gameManager.GameStateChanged -= HandleGameStateChanged;
+            gameManager.GameStateChanged -=
+                HandleGameStateChanged;
         }
     }
 
@@ -81,17 +136,37 @@ public class PauseMenuUI : MonoBehaviour
         // Remove button callbacks when the scene closes.
         if (resumeButton != null)
         {
-            resumeButton.onClick.RemoveListener(OnResumeClicked);
+            resumeButton.onClick.RemoveListener(
+                OnResumeClicked
+            );
         }
 
         if (restartButton != null)
         {
-            restartButton.onClick.RemoveListener(OnRestartClicked);
+            restartButton.onClick.RemoveListener(
+                OnRestartClicked
+            );
         }
 
         if (mainMenuButton != null)
         {
-            mainMenuButton.onClick.RemoveListener(OnMainMenuClicked);
+            mainMenuButton.onClick.RemoveListener(
+                OnMainMenuClicked
+            );
+        }
+
+        if (optionsButton != null)
+        {
+            optionsButton.onClick.RemoveListener(
+                OnOptionsClicked
+            );
+        }
+
+        if (optionsBackButton != null)
+        {
+            optionsBackButton.onClick.RemoveListener(
+                OnOptionsBackClicked
+            );
         }
     }
 
@@ -100,18 +175,72 @@ public class PauseMenuUI : MonoBehaviour
     #region Game State Handling
 
     /// <summary>
-    /// Shows the pause panel only while gameplay is paused.
+    /// Displays the Pause panel when gameplay is paused.
+    /// Hides both panels when gameplay resumes or ends.
     /// </summary>
     private void HandleGameStateChanged(GameState newState)
     {
-        if (pausePanel == null)
+        // Close Options whenever the game state changes.
+        if (optionsPanel != null)
+        {
+            optionsPanel.SetActive(false);
+        }
+
+        // Display the Pause panel only while paused.
+        if (pausePanel != null)
+        {
+            pausePanel.SetActive(
+                newState == GameState.Paused
+            );
+        }
+    }
+
+    #endregion
+
+    #region Options Navigation
+
+    /// <summary>
+    /// Opens the Options panel without resuming gameplay.
+    /// </summary>
+    public void OnOptionsClicked()
+    {
+        // Options can only be opened while paused.
+        if (gameManager == null ||
+            gameManager.CurrentState != GameState.Paused ||
+            pausePanel == null ||
+            optionsPanel == null)
         {
             return;
         }
 
-        pausePanel.SetActive(
-            newState == GameState.Paused
-        );
+        // Switch between the two menu panels.
+        pausePanel.SetActive(false);
+        optionsPanel.SetActive(true);
+    }
+
+    /// <summary>
+    /// Saves the selected settings and returns to
+    /// the Pause panel without resuming gameplay.
+    /// </summary>
+    public void OnOptionsBackClicked()
+    {
+        if (gameManager == null ||
+            gameManager.CurrentState != GameState.Paused ||
+            pausePanel == null ||
+            optionsPanel == null)
+        {
+            return;
+        }
+
+        // Save the player's selected settings.
+        if (optionsMenu != null)
+        {
+            optionsMenu.SaveSettings();
+        }
+
+        // Return to the Pause panel.
+        optionsPanel.SetActive(false);
+        pausePanel.SetActive(true);
     }
 
     #endregion

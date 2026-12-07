@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,6 +5,7 @@ using UnityEngine.InputSystem;
 /// Handles first-person camera rotation for mouse and gamepad.
 /// Provides adjustable sensitivity, controller response curves,
 /// deadzone, smoothing, and vertical camera limits.
+/// Loads the player's saved look sensitivity preference.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 public class PlayerLook : MonoBehaviour
@@ -50,6 +50,18 @@ public class PlayerLook : MonoBehaviour
 
     #endregion
 
+    #region Settings Constants
+
+    // Shared preference key used by the Options menu.
+    public const string SensitivityPreferenceKey =
+        "LookSensitivity";
+
+    public const float DefaultSensitivityMultiplier = 1f;
+    public const float MinSensitivityMultiplier = 0.25f;
+    public const float MaxSensitivityMultiplier = 2f;
+
+    #endregion
+
     #region Private Fields
 
     private PlayerInput playerInput;
@@ -62,6 +74,11 @@ public class PlayerLook : MonoBehaviour
 
     private float cameraPitch;
     private bool wasUsingGamepad;
+
+    // Applies the player's preferred sensitivity without
+    // modifying the original Inspector settings.
+    private float sensitivityMultiplier =
+        DefaultSensitivityMultiplier;
 
     #endregion
 
@@ -101,6 +118,13 @@ public class PlayerLook : MonoBehaviour
         }
     }
 
+    private void OnEnable()
+    {
+        // Load the saved sensitivity whenever player
+        // camera controls become active.
+        LoadSensitivity();
+    }
+
     private void Start()
     {
         // Lock and hide the cursor during gameplay.
@@ -124,6 +148,26 @@ public class PlayerLook : MonoBehaviour
         // Release the cursor for menus and death screens.
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+    }
+
+    #endregion
+
+    #region Sensitivity Settings
+
+    /// <summary>
+    /// Loads the player's saved sensitivity preference.
+    /// Uses the original camera sensitivity by default.
+    /// </summary>
+    public void LoadSensitivity()
+    {
+        sensitivityMultiplier = Mathf.Clamp(
+            PlayerPrefs.GetFloat(
+                SensitivityPreferenceKey,
+                DefaultSensitivityMultiplier
+            ),
+            MinSensitivityMultiplier,
+            MaxSensitivityMultiplier
+        );
     }
 
     #endregion
@@ -266,12 +310,17 @@ public class PlayerLook : MonoBehaviour
     /// <summary>
     /// Rotates the Player horizontally and applies
     /// limited vertical pitch to the camera.
+    /// Applies the saved sensitivity to both input devices.
     /// </summary>
     private void ApplyRotation(
         float horizontalRotation,
         float verticalRotation
     )
     {
+        // Apply the player's selected sensitivity multiplier.
+        horizontalRotation *= sensitivityMultiplier;
+        verticalRotation *= sensitivityMultiplier;
+
         // Rotate the Player around the vertical axis.
         transform.Rotate(
             Vector3.up * horizontalRotation

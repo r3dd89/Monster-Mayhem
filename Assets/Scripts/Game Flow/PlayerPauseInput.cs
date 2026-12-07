@@ -1,10 +1,10 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
 /// Handles pause and resume input for the player.
-/// Restores the complete gameplay action map after pausing.
+/// Supports pause menu navigation and restores
+/// the complete gameplay action map after pausing.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 public class PlayerPauseInput : MonoBehaviour
@@ -14,6 +14,11 @@ public class PlayerPauseInput : MonoBehaviour
     [Header("Game References")]
     [SerializeField] private GameManager gameManager;
     [SerializeField] private PlayerLook playerLook;
+
+    [Header("Menu References")]
+
+    [Tooltip("Pause menu controller used for Options navigation.")]
+    [SerializeField] private PauseMenuUI pauseMenuUI;
 
     #endregion
 
@@ -36,13 +41,21 @@ public class PlayerPauseInput : MonoBehaviour
         // Find the GameManager if the Inspector reference is empty.
         if (gameManager == null)
         {
-            gameManager = FindFirstObjectByType<GameManager>();
+            gameManager =
+                FindFirstObjectByType<GameManager>();
         }
 
         // Locate the player's existing look controller.
         if (playerLook == null)
         {
             playerLook = GetComponent<PlayerLook>();
+        }
+
+        // Locate the pause menu controller if necessary.
+        if (pauseMenuUI == null)
+        {
+            pauseMenuUI =
+                FindFirstObjectByType<PauseMenuUI>();
         }
     }
 
@@ -53,6 +66,7 @@ public class PlayerPauseInput : MonoBehaviour
     /// <summary>
     /// Toggles pause when Escape or the controller
     /// menu button is pressed.
+    /// Returns to the Pause panel when Options is open.
     /// </summary>
     public void OnPause(InputValue value)
     {
@@ -68,6 +82,14 @@ public class PlayerPauseInput : MonoBehaviour
         }
         else if (gameManager.CurrentState == GameState.Paused)
         {
+            // Close Options before resuming gameplay.
+            if (pauseMenuUI != null &&
+                pauseMenuUI.IsOptionsOpen)
+            {
+                pauseMenuUI.OnOptionsBackClicked();
+                return;
+            }
+
             ResumeGameplay();
         }
     }
@@ -164,6 +186,8 @@ public class PlayerPauseInput : MonoBehaviour
         }
 
         // Restore the camera's previous enabled state.
+        // PlayerLook reloads the saved sensitivity
+        // when its OnEnable method is called.
         if (playerLook != null)
         {
             playerLook.enabled = lookWasEnabled;
@@ -172,19 +196,6 @@ public class PlayerPauseInput : MonoBehaviour
         // Lock the cursor for first-person gameplay.
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-
-        // Temporary diagnostics for the pause/resume test.
-        // TODO: Remove after input restoration is verified.
-        Debug.Log(
-            "RESUME TEST | Input Active: " +
-            (playerInput != null && playerInput.inputIsActive) +
-            " | Move Enabled: " +
-            (gameplayActionMap?.FindAction("Move")?.enabled ?? false) +
-            " | Look Enabled: " +
-            (gameplayActionMap?.FindAction("Look")?.enabled ?? false) +
-            " | PlayerLook Enabled: " +
-            (playerLook != null && playerLook.enabled)
-        );
     }
 
     /// <summary>

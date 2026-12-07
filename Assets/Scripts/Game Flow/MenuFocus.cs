@@ -1,20 +1,21 @@
-
 using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// Automatically selects a default button whenever
+/// Automatically selects a default UI element whenever
 /// a menu panel becomes active.
-/// Supports keyboard and controller UI navigation.
+/// Supports buttons, sliders, keyboard, and controller navigation.
 /// </summary>
 public class MenuFocus : MonoBehaviour
 {
     #region Serialized Fields
 
     [Header("Menu Navigation")]
-    [SerializeField] private Button firstSelectedButton;
+
+    [Tooltip("The first UI element selected when the menu opens.")]
+    [SerializeField] private Selectable firstSelectedButton;
 
     #endregion
 
@@ -23,8 +24,8 @@ public class MenuFocus : MonoBehaviour
     private void OnEnable()
     {
         // Wait one frame for the menu and UI system
-        // to finish enabling before selecting a button.
-        StartCoroutine(SelectFirstButton());
+        // to finish enabling before selecting an element.
+        StartCoroutine(SelectFirstElement());
     }
 
     #endregion
@@ -32,15 +33,15 @@ public class MenuFocus : MonoBehaviour
     #region Menu Selection
 
     /// <summary>
-    /// Sets the initial selected button for this menu.
+    /// Sets the initial selected UI element for this menu.
     /// </summary>
-    private IEnumerator SelectFirstButton()
+    private IEnumerator SelectFirstElement()
     {
         // Frame-based waiting also works while
         // gameplay is paused with Time.timeScale = 0.
         yield return null;
 
-        // Ignore missing or unavailable buttons.
+        // Ignore missing or unavailable UI elements.
         if (firstSelectedButton == null ||
             !firstSelectedButton.IsActive() ||
             !firstSelectedButton.interactable)
@@ -59,7 +60,7 @@ public class MenuFocus : MonoBehaviour
         // Clear any selection left from a previous menu.
         eventSystem.SetSelectedGameObject(null);
 
-        // Select the configured first button.
+        // Select the configured UI element.
         eventSystem.SetSelectedGameObject(
             firstSelectedButton.gameObject
         );

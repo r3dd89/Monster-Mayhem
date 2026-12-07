@@ -1,23 +1,30 @@
-
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
 /// Manages the Monster Mayhem main menu.
-/// Handles starting the game and quitting the application.
+/// Handles menu navigation, starting the game,
+/// and quitting the application.
 /// </summary>
 public class MainMenuUI : MonoBehaviour
 {
     #region Serialized Fields
 
     [Header("Scene Settings")]
-    [SerializeField] private string gameplaySceneName = "SampleScene";
+    [SerializeField] private string gameplaySceneName = "MainArena";
 
     [Space(10)]
     [Header("Menu Buttons")]
     [SerializeField] private Button startButton;
     [SerializeField] private Button quitButton;
+
+    [Space(10)]
+    [Header("Menu Panels")]
+    [SerializeField] private GameObject mainMenuPanel;
+    [SerializeField] private GameObject optionsPanel;
+    [SerializeField] private GameObject controlsPanel;
+    [SerializeField] private GameObject creditsPanel;
 
     #endregion
 
@@ -43,20 +50,105 @@ public class MainMenuUI : MonoBehaviour
         {
             quitButton.onClick.AddListener(QuitGame);
         }
+
+        // Display the main menu when the scene loads.
+        ShowMainMenu();
     }
 
     private void OnDestroy()
     {
-        // Remove the Start Game callback when the menu closes.
+        // Remove button callbacks when the menu closes.
         if (startButton != null)
         {
             startButton.onClick.RemoveListener(StartGame);
         }
 
-        // Remove the Quit Game callback when the menu closes.
         if (quitButton != null)
         {
             quitButton.onClick.RemoveListener(QuitGame);
+        }
+    }
+
+    #endregion
+
+    #region Menu Navigation
+
+    /// <summary>
+    /// Displays the main menu.
+    /// </summary>
+    public void ShowMainMenu()
+    {
+        ShowPanel(mainMenuPanel);
+    }
+
+    /// <summary>
+    /// Displays the Options panel.
+    /// </summary>
+    public void ShowOptions()
+    {
+        ShowPanel(optionsPanel);
+    }
+
+    /// <summary>
+    /// Displays the Controls panel.
+    /// </summary>
+    public void ShowControls()
+    {
+        ShowPanel(controlsPanel);
+    }
+
+    /// <summary>
+    /// Displays the Credits panel.
+    /// </summary>
+    public void ShowCredits()
+    {
+        ShowPanel(creditsPanel);
+    }
+
+    /// <summary>
+    /// Displays the selected panel while hiding
+    /// all other menu panels.
+    /// </summary>
+    private void ShowPanel(GameObject selectedPanel)
+    {
+        // Prevent navigation to an unassigned panel.
+        if (selectedPanel == null)
+        {
+            return;
+        }
+
+        SetPanelActive(
+            mainMenuPanel,
+            mainMenuPanel == selectedPanel
+        );
+
+        SetPanelActive(
+            optionsPanel,
+            optionsPanel == selectedPanel
+        );
+
+        SetPanelActive(
+            controlsPanel,
+            controlsPanel == selectedPanel
+        );
+
+        SetPanelActive(
+            creditsPanel,
+            creditsPanel == selectedPanel
+        );
+    }
+
+    /// <summary>
+    /// Safely changes the active state of a menu panel.
+    /// </summary>
+    private void SetPanelActive(
+        GameObject panel,
+        bool isActive
+    )
+    {
+        if (panel != null)
+        {
+            panel.SetActive(isActive);
         }
     }
 
