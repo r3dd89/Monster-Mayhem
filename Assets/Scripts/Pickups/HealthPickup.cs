@@ -1,10 +1,10 @@
-
 using UnityEngine;
 
 /// <summary>
 /// Restores player health when the player enters or
 /// remains inside the pickup trigger.
 /// The pickup is consumed only when healing is needed.
+/// Plays an audio effect upon successful collection.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class HealthPickup : MonoBehaviour
@@ -14,6 +14,15 @@ public class HealthPickup : MonoBehaviour
     [Header("Pickup Settings")]
     [SerializeField, Min(1f)]
     private float healAmount = 25f;
+
+    [Header("Pickup Audio Settings")]
+    [Tooltip("Sound played when the health pickup is collected.")]
+    [SerializeField]
+    private AudioClip pickupSound;
+
+    [Tooltip("Volume of the pickup sound.")]
+    [SerializeField, Range(0f, 1f)]
+    private float pickupVolume = 0.8f;
 
     #endregion
 
@@ -89,8 +98,36 @@ public class HealthPickup : MonoBehaviour
         // Restore health through the existing system.
         playerHealth.Heal(healAmount);
 
+        // Play the successful collection sound.
+        PlayPickupSound();
+
         // Remove the collected pickup.
         Destroy(gameObject);
+    }
+
+    #endregion
+
+    #region Pickup Audio
+
+    /// <summary>
+    /// Plays the pickup sound through a temporary
+    /// AudioSource that survives pickup destruction.
+    /// </summary>
+    private void PlayPickupSound()
+    {
+        // Allow pickups without an assigned sound.
+        if (pickupSound == null)
+        {
+            return;
+        }
+
+        // Create a temporary AudioSource at the
+        // pickup's position to play the entire clip.
+        AudioSource.PlayClipAtPoint(
+            pickupSound,
+            transform.position,
+            pickupVolume
+        );
     }
 
     #endregion

@@ -1,10 +1,10 @@
-
 using UnityEngine;
 
 /// <summary>
 /// Adds reserve ammunition when the player enters or
 /// remains inside the pickup trigger.
-/// The pickup is destroyed after successful collection.
+/// Plays a collection sound and destroys the pickup
+/// after successful collection.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class AmmoPickup : MonoBehaviour
@@ -14,6 +14,15 @@ public class AmmoPickup : MonoBehaviour
     [Header("Ammo Pickup Settings")]
     [SerializeField, Min(1)]
     private int ammoAmount = 24;
+
+    [Header("Pickup Audio Settings")]
+    [Tooltip("Sound played when ammunition is collected.")]
+    [SerializeField]
+    private AudioClip pickupSound;
+
+    [Tooltip("Volume of the pickup sound.")]
+    [SerializeField, Range(0f, 1f)]
+    private float pickupVolume = 0.8f;
 
     #endregion
 
@@ -98,11 +107,38 @@ public class AmmoPickup : MonoBehaviour
         // existing weapon system.
         weaponController.AddReserveAmmo(ammoAmount);
 
+        // Play the ammunition collection sound.
+        PlayPickupSound();
+
         // Remove the pickup after successful collection.
         Destroy(gameObject);
 
-        // TODO: Add an ammunition collection sound.
         // TODO: Add a brief collection visual effect.
+    }
+
+    #endregion
+
+    #region Pickup Audio
+
+    /// <summary>
+    /// Plays the pickup sound through a temporary
+    /// AudioSource that survives pickup destruction.
+    /// </summary>
+    private void PlayPickupSound()
+    {
+        // Allow pickups without an assigned sound.
+        if (pickupSound == null)
+        {
+            return;
+        }
+
+        // Play the entire audio clip independently
+        // of the collected pickup GameObject.
+        AudioSource.PlayClipAtPoint(
+            pickupSound,
+            transform.position,
+            pickupVolume
+        );
     }
 
     #endregion

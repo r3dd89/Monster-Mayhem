@@ -1,13 +1,14 @@
-
 using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 /// <summary>
 /// Controls player hitscan shooting, automatic fire,
 /// ammunition, reloading, aiming, and weapon animations.
-/// Uses WeaponShotEffects for visuals and audio.
+/// Uses WeaponShotEffects for visuals and audio,
+/// and displays hitmarkers for confirmed enemy damage.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 public class WeaponController : MonoBehaviour
@@ -64,6 +65,20 @@ public class WeaponController : MonoBehaviour
     [SerializeField]
     private WeaponShotEffects weaponShotEffects;
 
+    [Header("Hitmarker Settings")]
+    [Tooltip("CanvasGroup on the centered hitmarker UI object.")]
+    [SerializeField]
+    private CanvasGroup hitmarkerGroup;
+
+    [SerializeField, Range(0.05f, 1f)]
+    private float hitmarkerDuration = 0.15f;
+
+    [SerializeField]
+    private Color hitmarkerColor = Color.white;
+
+    [SerializeField]
+    private Color killHitmarkerColor = Color.red;
+
     #endregion
 
     #region Private Fields
@@ -88,6 +103,9 @@ public class WeaponController : MonoBehaviour
 
     private bool hasFpsAimParameter;
     private bool hasFpsReloadParameter;
+
+    private Graphic[] hitmarkerGraphics;
+    private float hitmarkerTimeRemaining;
 
     #endregion
 
@@ -128,6 +146,9 @@ public class WeaponController : MonoBehaviour
         isReloading = false;
         isAiming = false;
         isFiringHeld = false;
+
+        // Cache the hitmarker graphics and hide them at startup.
+        InitializeHitmarker();
 
         // Preserve the existing hip-fire positioning.
         if (fpsWeaponTransform != null)
@@ -175,6 +196,9 @@ public class WeaponController : MonoBehaviour
             return;
         }
 
+        // Hide the hitmarker after its display duration.
+        UpdateHitmarker();
+
         // Read the fire button continuously.
         if (attackAction != null)
         {
@@ -200,6 +224,7 @@ public class WeaponController : MonoBehaviour
     private void OnDisable()
     {
         StopAllCoroutines();
+        HideHitmarker();
 
         isFiringHeld = false;
         isAiming = false;
@@ -288,9 +313,17 @@ public class WeaponController : MonoBehaviour
             EnemyHealth enemyHealth =
                 hit.collider.GetComponentInParent<EnemyHealth>();
 
-            if (enemyHealth != null)
+            if (enemyHealth != null && !enemyHealth.IsDead)
             {
+                // Only show a marker when the shot reduces health.
+                float healthBeforeHit = enemyHealth.CurrentHealth;
+
                 enemyHealth.TakeDamage(damage);
+
+                if (enemyHealth.CurrentHealth < healthBeforeHit)
+                {
+                    ShowHitmarker(enemyHealth.IsDead);
+                }
             }
         }
 
@@ -314,6 +347,88 @@ public class WeaponController : MonoBehaviour
         // TODO: Add an FPS firing/recoil animation
         // once its Animator state is confirmed.
         // TODO: Support additional weapons.
+    }
+
+    #endregion
+
+    #region Hitmarker Feedback
+
+    /// <summary>
+    /// Caches the UI graphics and prevents the marker
+    /// from intercepting UI input.
+    /// </summary>
+    private void InitializeHitmarker()
+    {
+        if (hitmarkerGroup == null)
+        {
+            return;
+        }
+
+        hitmarkerGraphics =
+            hitmarkerGroup.GetComponentsInChildren<Graphic>(true);
+
+        hitmarkerGroup.interactable = false;
+        hitmarkerGroup.blocksRaycasts = false;
+
+        HideHitmarker();
+    }
+
+    /// <summary>
+    /// Displays a normal or lethal hit marker.
+    /// Each confirmed hit restarts the display timer.
+    /// </summary>
+    private void ShowHitmarker(bool enemyKilled)
+    {
+        if (hitmarkerGroup == null || hitmarkerGraphics == null)
+        {
+            return;
+        }
+
+        Color markerColor = enemyKilled
+            ? killHitmarkerColor
+            : hitmarkerColor;
+
+        foreach (Graphic graphic in hitmarkerGraphics)
+        {
+            if (graphic != null)
+            {
+                graphic.color = markerColor;
+            }
+        }
+
+        hitmarkerGroup.alpha = 1f;
+        hitmarkerTimeRemaining = hitmarkerDuration;
+    }
+
+    /// <summary>
+    /// Counts down the marker duration during gameplay.
+    /// </summary>
+    private void UpdateHitmarker()
+    {
+        if (hitmarkerTimeRemaining <= 0f)
+        {
+            return;
+        }
+
+        hitmarkerTimeRemaining -= Time.deltaTime;
+
+        if (hitmarkerTimeRemaining <= 0f)
+        {
+            HideHitmarker();
+        }
+    }
+
+    /// <summary>
+    /// Hides the marker and resets its timer.
+    /// </summary>
+    private void HideHitmarker()
+    {
+        hitmarkerTimeRemaining = 0f;
+
+        if (hitmarkerGroup != null)
+        {
+            hitmarkerGroup.alpha = 0f;
+        }
     }
 
     #endregion

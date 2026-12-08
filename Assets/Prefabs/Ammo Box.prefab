@@ -170,3 +170,5 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AmmoPickup
   ammoAmount: 30
+  pickupSound: {fileID: 8300000, guid: bc8865ca72ddc414e8d0a99a4ff4d9f7, type: 3}
+  pickupVolume: 0.8
