@@ -1552,6 +1552,9 @@ MonoBehaviour:
   pathUpdateInterval: 0.2
   rotationSpeed: 360
   shotOriginHeight: 1.4
+  lineOfSightLayers:
+    serializedVersion: 2
+    m_Bits: 9
   enemyAudioSource: {fileID: -118043729898660807}
   detectionSounds:
   - {fileID: 8300000, guid: 82573f6fd3ceaed41bcd01872980144f, type: 3}
@@ -1568,7 +1571,7 @@ MonoBehaviour:
   tracerColor: {r: 0.22352941, g: 1, b: 0.078431375, a: 1}
   tracerWidth: 0.012
   tracerLifetime: 0.09
-  impactEffectPrefab: {fileID: 0}
+  impactEffectPrefab: {fileID: 1013274939826982, guid: ffbf169ab9dcfdc45ae14010bc82a6b2, type: 3}
   impactEffectLifetime: 1.5
 --- !u!54 &7328629227538892738
 Rigidbody:

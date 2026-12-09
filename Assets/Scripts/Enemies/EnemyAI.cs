@@ -1,4 +1,3 @@
-
 using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
@@ -7,6 +6,7 @@ using UnityEngine.AI;
 /// Controls melee enemy navigation, player pursuit, and combat.
 /// Automatically finds and pursues the player after spawning.
 /// Uses Chase and Attack states with two melee animations.
+/// Requires a clear line of sight before attacking.
 /// Plays detection and attack sounds during combat.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
@@ -51,6 +51,18 @@ public class EnemyAI : MonoBehaviour
     private float attackHitDelay = 0.4f;
 
     [Space(10)]
+    [Header("Line of Sight Settings")]
+
+    [Tooltip("Layers that can block melee attacks.")]
+    [SerializeField]
+    private LayerMask lineOfSightLayers =
+        Physics.DefaultRaycastLayers;
+
+    [Tooltip("Height above the enemy's position used for melee visibility checks.")]
+    [SerializeField, Range(0.5f, 3f)]
+    private float attackOriginHeight = 1f;
+
+    [Space(10)]
     [Header("Navigation Settings")]
 
     [SerializeField, Range(0.05f, 1f)]
@@ -88,6 +100,7 @@ public class EnemyAI : MonoBehaviour
     #region Private Fields
 
     private PlayerHealth playerHealth;
+    private CharacterController playerCollider;
 
     private EnemyState currentState = EnemyState.Idle;
 
@@ -151,6 +164,9 @@ public class EnemyAI : MonoBehaviour
         {
             playerHealth =
                 playerTarget.GetComponent<PlayerHealth>();
+
+            playerCollider =
+                playerTarget.GetComponent<CharacterController>();
         }
         else
         {
@@ -177,7 +193,7 @@ public class EnemyAI : MonoBehaviour
         }
 
         // Navigation requires an active NavMesh Agent.
-        if (!navAgent.isOnNavMesh)
+        if (!navAgent.enabled || !navAgent.isOnNavMesh)
         {
             return;
         }
@@ -225,6 +241,114 @@ public class EnemyAI : MonoBehaviour
 
         playerHealth = foundPlayer;
         playerTarget = foundPlayer.transform;
+
+        playerCollider =
+            playerTarget.GetComponent<CharacterController>();
+    }
+
+    #endregion
+
+    #region Line of Sight Handling
+
+    /// <summary>
+    /// Determines whether a solid environmental
+    /// obstacle separates the enemy from the player.
+    /// Other enemies do not block melee attacks.
+    /// </summary>
+    private bool HasClearLineOfSight()
+    {
+        // A valid living player is required.
+        if (playerTarget == null ||
+            playerHealth == null ||
+            playerHealth.IsDead ||
+            playerCollider == null ||
+            !playerCollider.enabled)
+        {
+            return false;
+        }
+
+        // Start the visibility check near
+        // the enemy's torso.
+        Vector3 attackOrigin =
+            transform.position +
+            Vector3.up * attackOriginHeight;
+
+        // Aim toward the center of the player's
+        // CharacterController.
+        Vector3 attackTarget =
+            playerCollider.bounds.center;
+
+        Vector3 direction =
+            attackTarget - attackOrigin;
+
+        float distance = direction.magnitude;
+
+        // Allow contact when both positions
+        // are effectively overlapping.
+        if (distance <= 0.01f)
+        {
+            return true;
+        }
+
+        // Retrieve colliders between the enemy
+        // and the player.
+        RaycastHit[] hits = Physics.RaycastAll(
+            attackOrigin,
+            direction.normalized,
+            distance,
+            lineOfSightLayers,
+            QueryTriggerInteraction.Ignore
+        );
+
+        float closestDistance = float.PositiveInfinity;
+        Collider closestCollider = null;
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider == null)
+            {
+                continue;
+            }
+
+            // Ignore this enemy's own colliders.
+            if (hit.collider.transform == transform ||
+                hit.collider.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            // Allow multiple enemies to surround
+            // and attack the player.
+            EnemyHealth blockingEnemy =
+                hit.collider.GetComponentInParent<EnemyHealth>();
+
+            if (blockingEnemy != null)
+            {
+                continue;
+            }
+
+            // Retain the closest relevant collider.
+            if (hit.distance < closestDistance)
+            {
+                closestDistance = hit.distance;
+                closestCollider = hit.collider;
+            }
+        }
+
+        // No blocking collider was detected.
+        // This also handles close-range overlap
+        // with the player's collision capsule.
+        if (closestCollider == null)
+        {
+            return true;
+        }
+
+        // The closest relevant collider must
+        // belong to the intended player.
+        PlayerHealth hitPlayer =
+            closestCollider.GetComponentInParent<PlayerHealth>();
+
+        return hitPlayer == playerHealth;
     }
 
     #endregion
@@ -233,7 +357,7 @@ public class EnemyAI : MonoBehaviour
 
     /// <summary>
     /// Selects enemy behavior according to
-    /// the player's distance.
+    /// the player's distance and line of sight.
     /// </summary>
     private void UpdateEnemyState()
     {
@@ -248,9 +372,10 @@ public class EnemyAI : MonoBehaviour
             hasPlayedDetectionSound = true;
         }
 
-        // Chase from any distance until
-        // the player enters melee range.
-        if (distance <= attackRange)
+        // Attack only when the player is within
+        // melee range and no obstacle blocks the attack.
+        if (distance <= attackRange &&
+            HasClearLineOfSight())
         {
             currentState = EnemyState.Attack;
         }
@@ -292,6 +417,7 @@ public class EnemyAI : MonoBehaviour
     /// <summary>
     /// Continuously pursues the player
     /// using NavMesh pathfinding.
+    /// Continues chasing when obstacles block attacks.
     /// </summary>
     private void HandleChase()
     {
@@ -329,7 +455,7 @@ public class EnemyAI : MonoBehaviour
     /// </summary>
     private void StopNavigation()
     {
-        if (navAgent.isOnNavMesh)
+        if (navAgent.enabled && navAgent.isOnNavMesh)
         {
             navAgent.isStopped = true;
         }
@@ -346,6 +472,15 @@ public class EnemyAI : MonoBehaviour
     /// </summary>
     private void PerformAttack()
     {
+        // Verify that the player remains accessible
+        // before beginning the attack animation.
+        if (!HasClearLineOfSight())
+        {
+            currentState = EnemyState.Chase;
+            HandleChase();
+            return;
+        }
+
         // Prevent attacks from occurring too frequently.
         nextAttackTime = Time.time + attackCooldown;
 
@@ -369,7 +504,8 @@ public class EnemyAI : MonoBehaviour
 
     /// <summary>
     /// Damages the player after the attack delay,
-    /// provided the player remains in melee range.
+    /// provided the player remains in melee range
+    /// and no obstacle blocks the attack.
     /// </summary>
     private IEnumerator ApplyMeleeDamage()
     {
@@ -377,6 +513,7 @@ public class EnemyAI : MonoBehaviour
 
         // Cancel damage if either character is defeated.
         if (enemyHealth.IsDead ||
+            playerTarget == null ||
             playerHealth == null ||
             playerHealth.IsDead)
         {
@@ -385,6 +522,14 @@ public class EnemyAI : MonoBehaviour
 
         // Do not damage a player who escaped melee range.
         if (GetDistanceToPlayer() > attackRange)
+        {
+            yield break;
+        }
+
+        // Recheck line of sight after the attack windup.
+        // This prevents damage if the player moves
+        // behind cover before the attack connects.
+        if (!HasClearLineOfSight())
         {
             yield break;
         }

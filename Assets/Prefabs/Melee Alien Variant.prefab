@@ -202,6 +202,10 @@ MonoBehaviour:
   attackDamage: 5
   attackCooldown: 2
   attackHitDelay: 0.4
+  lineOfSightLayers:
+    serializedVersion: 2
+    m_Bits: 9
+  attackOriginHeight: 1
   pathUpdateInterval: 0.2
   rotationSpeed: 360
   enemyAudioSource: {fileID: 6829882183299180099}

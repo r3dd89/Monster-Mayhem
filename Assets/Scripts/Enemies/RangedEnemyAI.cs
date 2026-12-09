@@ -1,12 +1,11 @@
-
 using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
 /// Controls ranged enemy navigation, player pursuit,
 /// aiming, shooting, and damage.
-/// Automatically pursues the player after spawning.
-/// Adds detection audio, rifle audio, muzzle flashes,
+/// Requires a clear line of sight before firing.
+/// Includes detection audio, rifle audio, muzzle flashes,
 /// bullet tracers, and optional impact effects.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
@@ -35,8 +34,7 @@ public class RangedEnemyAI : MonoBehaviour
     [Space(10)]
     [Header("Current State")]
     [SerializeField]
-    private RangedState currentState =
-        RangedState.Idle;
+    private RangedState currentState = RangedState.Idle;
 
     [Space(10)]
     [Header("Target Settings")]
@@ -65,6 +63,14 @@ public class RangedEnemyAI : MonoBehaviour
     [Header("Shooting Settings")]
     [SerializeField, Range(0.5f, 3f)]
     private float shotOriginHeight = 1.4f;
+
+    [Space(10)]
+    [Header("Line of Sight Settings")]
+
+    [Tooltip("Layers that can block enemy vision and rifle shots.")]
+    [SerializeField]
+    private LayerMask lineOfSightLayers =
+        Physics.DefaultRaycastLayers;
 
     [Space(10)]
     [Header("Enemy Audio Settings")]
@@ -132,6 +138,7 @@ public class RangedEnemyAI : MonoBehaviour
     #region Private Fields
 
     private PlayerHealth playerHealth;
+    private CharacterController playerCollider;
 
     private float nextPathUpdateTime;
     private float nextAttackTime;
@@ -176,11 +183,9 @@ public class RangedEnemyAI : MonoBehaviour
             enemyHealth = GetComponent<EnemyHealth>();
         }
 
-        // Reuse the AudioSource used by EnemyHealth.
-        // Create one only when necessary.
+        // Reuse the existing enemy AudioSource.
         EnsureAudioSource();
 
-        // Reset the detection sound for this enemy.
         hasPlayedDetectionSound = false;
 
         // Retrieve the player when no target is assigned.
@@ -188,6 +193,9 @@ public class RangedEnemyAI : MonoBehaviour
         {
             playerHealth =
                 playerTarget.GetComponent<PlayerHealth>();
+
+            playerCollider =
+                playerTarget.GetComponent<CharacterController>();
         }
         else
         {
@@ -197,7 +205,7 @@ public class RangedEnemyAI : MonoBehaviour
 
     private void Update()
     {
-        // Dead enemies cannot continue pursuing or shooting.
+        // Dead enemies cannot pursue or shoot.
         if (enemyHealth.IsDead)
         {
             return;
@@ -213,8 +221,8 @@ public class RangedEnemyAI : MonoBehaviour
                 Time.time + PlayerSearchInterval;
         }
 
-        // The agent must be positioned on a valid NavMesh.
-        if (!agent.isOnNavMesh)
+        // Navigation requires an active, valid agent.
+        if (!agent.enabled || !agent.isOnNavMesh)
         {
             return;
         }
@@ -227,7 +235,7 @@ public class RangedEnemyAI : MonoBehaviour
             return;
         }
 
-        // Stop pursuing and shooting after player death.
+        // Stop pursuing after player death.
         if (playerHealth != null && playerHealth.IsDead)
         {
             UpdateIdle();
@@ -251,8 +259,10 @@ public class RangedEnemyAI : MonoBehaviour
             playerTarget.position
         );
 
-        // Pursue the player until within shooting range.
-        if (distanceToPlayer > attackRange)
+        // The enemy must be within shooting range
+        // and have a clear view of the player.
+        if (distanceToPlayer > attackRange ||
+            !HasClearLineOfSight())
         {
             UpdateChase();
         }
@@ -284,6 +294,164 @@ public class RangedEnemyAI : MonoBehaviour
 
         playerHealth = foundPlayer;
         playerTarget = foundPlayer.transform;
+
+        playerCollider =
+            playerTarget.GetComponent<CharacterController>();
+    }
+
+    #endregion
+
+    #region Line of Sight Handling
+
+    /// <summary>
+    /// Returns the enemy's central shooting height.
+    /// Used to prevent the rifle muzzle from bypassing
+    /// obstacles when the weapon clips into geometry.
+    /// </summary>
+    private Vector3 GetBodyShotOrigin()
+    {
+        return transform.position +
+               Vector3.up * shotOriginHeight;
+    }
+
+    /// <summary>
+    /// Uses the actual rifle muzzle when available.
+    /// Falls back to the enemy's central shooting height.
+    /// </summary>
+    private Vector3 GetShotOrigin()
+    {
+        return muzzlePoint != null
+            ? muzzlePoint.position
+            : GetBodyShotOrigin();
+    }
+
+    /// <summary>
+    /// Finds the closest valid collider along a ray.
+    /// Ignores the shooting enemy's own colliders
+    /// and trigger colliders.
+    /// </summary>
+    private bool TryGetClosestHit(
+        Vector3 origin,
+        Vector3 direction,
+        float distance,
+        out RaycastHit closestHit)
+    {
+        closestHit = default;
+
+        RaycastHit[] hits = Physics.RaycastAll(
+            origin,
+            direction,
+            distance,
+            lineOfSightLayers,
+            QueryTriggerInteraction.Ignore
+        );
+
+        bool foundHit = false;
+        float closestDistance = float.PositiveInfinity;
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider == null)
+            {
+                continue;
+            }
+
+            // Ignore colliders belonging to this enemy.
+            if (hit.collider.transform == transform ||
+                hit.collider.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            // Retain only the nearest valid collision.
+            if (hit.distance < closestDistance)
+            {
+                closestDistance = hit.distance;
+                closestHit = hit;
+                foundHit = true;
+            }
+        }
+
+        return foundHit;
+    }
+
+    /// <summary>
+    /// Checks whether an obstacle separates the enemy's
+    /// body from its rifle muzzle.
+    /// </summary>
+    private bool IsMuzzleObstructed()
+    {
+        Vector3 bodyOrigin = GetBodyShotOrigin();
+        Vector3 muzzleOrigin = GetShotOrigin();
+
+        Vector3 direction = muzzleOrigin - bodyOrigin;
+        float distance = direction.magnitude;
+
+        if (distance <= 0.01f)
+        {
+            return false;
+        }
+
+        return TryGetClosestHit(
+            bodyOrigin,
+            direction.normalized,
+            distance,
+            out _
+        );
+    }
+
+    /// <summary>
+    /// Checks whether the closest collider between
+    /// the rifle muzzle and target belongs to the player.
+    /// Walls, crates, doors, and other solid obstacles
+    /// prevent the enemy from acquiring a clear shot.
+    /// </summary>
+    private bool HasClearLineOfSight()
+    {
+        if (playerTarget == null ||
+            playerHealth == null ||
+            playerHealth.IsDead ||
+            playerCollider == null ||
+            !playerCollider.enabled)
+        {
+            return false;
+        }
+
+        // Prevent shooting when the rifle clips
+        // through an obstacle.
+        if (IsMuzzleObstructed())
+        {
+            return false;
+        }
+
+        Vector3 shotOrigin = GetShotOrigin();
+        Vector3 shotTarget = playerCollider.bounds.center;
+
+        Vector3 direction = shotTarget - shotOrigin;
+        float distance = direction.magnitude;
+
+        if (distance <= 0.01f)
+        {
+            return false;
+        }
+
+        bool hasHit = TryGetClosestHit(
+            shotOrigin,
+            direction.normalized,
+            distance + 0.2f,
+            out RaycastHit hit
+        );
+
+        if (!hasHit)
+        {
+            return false;
+        }
+
+        PlayerHealth hitPlayer =
+            hit.collider.GetComponentInParent<PlayerHealth>();
+
+        // The player must be the first valid collider hit.
+        return hitPlayer == playerHealth;
     }
 
     #endregion
@@ -304,17 +472,17 @@ public class RangedEnemyAI : MonoBehaviour
     }
 
     /// <summary>
-    /// Continuously pursues the player until
-    /// the player enters shooting range.
+    /// Pursues the player until the enemy is within
+    /// shooting range and has a clear line of sight.
     /// </summary>
     private void UpdateChase()
     {
         currentState = RangedState.Chase;
 
-        // Stop aiming while navigating toward the player.
+        // Lower the rifle while navigating.
         animator.SetBool(AimingHash, false);
 
-        // Resume navigation.
+        // Resume navigation around obstacles.
         agent.isStopped = false;
 
         // Refresh the player's destination periodically.
@@ -328,8 +496,8 @@ public class RangedEnemyAI : MonoBehaviour
     }
 
     /// <summary>
-    /// Stops movement, faces the player, and
-    /// attempts a ranged attack.
+    /// Stops movement, faces the player,
+    /// and attempts a ranged attack.
     /// </summary>
     private void UpdateAim()
     {
@@ -338,7 +506,6 @@ public class RangedEnemyAI : MonoBehaviour
         StopMoving();
         FacePlayer();
 
-        // Raise the rifle before firing.
         animator.SetBool(AimingHash, true);
 
         TryShoot();
@@ -349,9 +516,9 @@ public class RangedEnemyAI : MonoBehaviour
     #region Ranged Combat
 
     /// <summary>
-    /// Fires a raycast toward the player's collision
-    /// capsule and applies damage on a successful hit.
-    /// Also plays the shooting effects.
+    /// Fires a raycast from the rifle muzzle.
+    /// Damage is applied only when the player is
+    /// the closest valid collider hit.
     /// </summary>
     private void TryShoot()
     {
@@ -361,30 +528,25 @@ public class RangedEnemyAI : MonoBehaviour
             return;
         }
 
-        // Use the player's existing CharacterController.
-        CharacterController playerCollider =
-            playerTarget.GetComponent<CharacterController>();
-
-        if (playerCollider == null ||
+        // Validate the player before attempting a shot.
+        if (playerHealth == null ||
+            playerHealth.IsDead ||
+            playerCollider == null ||
             !playerCollider.enabled)
         {
             return;
         }
 
-        // Schedule the next available shot.
-        nextAttackTime = Time.time + attackCooldown;
+        // Recheck muzzle obstruction immediately
+        // before firing.
+        if (IsMuzzleObstructed())
+        {
+            UpdateChase();
+            return;
+        }
 
-        // Trigger the existing rifle shooting animation.
-        animator.SetTrigger(ShootHash);
-
-        // Preserve the original gameplay raycast origin.
-        // This avoids changing existing damage behavior.
-        Vector3 shotOrigin =
-            transform.position +
-            Vector3.up * shotOriginHeight +
-            transform.forward * 0.65f;
-
-        // Aim toward the center of the player's collider.
+        // Use the same origin for damage and visuals.
+        Vector3 shotOrigin = GetShotOrigin();
         Vector3 shotTarget = playerCollider.bounds.center;
 
         Vector3 shotDirection = shotTarget - shotOrigin;
@@ -395,41 +557,42 @@ public class RangedEnemyAI : MonoBehaviour
             return;
         }
 
-        // Perform the existing gameplay raycast.
-        // Obstacles can block the shot.
-        bool hasHit = Physics.Raycast(
+        // Check the actual shot for environmental obstacles.
+        bool hasHit = TryGetClosestHit(
             shotOrigin,
             shotDirection.normalized,
-            out RaycastHit hit,
             shotDistance + 0.2f,
-            Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore
+            out RaycastHit hit
         );
 
-        if (hasHit)
+        if (!hasHit)
         {
-            PlayerHealth hitPlayer =
-                hit.collider.GetComponentInParent<PlayerHealth>();
-
-            // Damage is applied only here.
-            if (hitPlayer != null && !hitPlayer.IsDead)
-            {
-                hitPlayer.TakeDamage(attackDamage);
-            }
+            UpdateChase();
+            return;
         }
 
-        // Determine where the visual shot should end.
-        Vector3 tracerEnd = hasHit
-            ? hit.point
-            : shotTarget;
+        PlayerHealth hitPlayer =
+            hit.collider.GetComponentInParent<PlayerHealth>();
 
-        // Use the real muzzle for visuals when assigned.
-        // Otherwise, use the original shot origin.
-        Vector3 visualOrigin = muzzlePoint != null
-            ? muzzlePoint.position
-            : shotOrigin;
+        // Do not shoot if an obstacle or another enemy
+        // blocks the intended player target.
+        if (hitPlayer != playerHealth ||
+            hitPlayer.IsDead)
+        {
+            UpdateChase();
+            return;
+        }
 
-        // Play the laser/gunshot audio.
+        // Schedule the next available shot.
+        nextAttackTime = Time.time + attackCooldown;
+
+        // Trigger the existing rifle shooting animation.
+        animator.SetTrigger(ShootHash);
+
+        // Apply damage only after confirming a clear hit.
+        hitPlayer.TakeDamage(attackDamage);
+
+        // Play the existing laser/gunshot audio.
         PlayRandomSound(
             shootingSounds,
             shootingVolume
@@ -437,24 +600,21 @@ public class RangedEnemyAI : MonoBehaviour
 
         // Display the muzzle flash.
         SpawnMuzzleFlash(
-            visualOrigin,
+            shotOrigin,
             shotDirection.normalized
         );
 
-        // Display a visual tracer.
+        // Display a tracer ending at the actual hit point.
         SpawnBulletTracer(
-            visualOrigin,
-            tracerEnd
+            shotOrigin,
+            hit.point
         );
 
-        // Display an impact when a raycast hits something.
-        if (hasHit)
-        {
-            SpawnImpactEffect(
-                hit.point,
-                hit.normal
-            );
-        }
+        // Display the optional impact effect.
+        SpawnImpactEffect(
+            hit.point,
+            hit.normal
+        );
 
         // TODO: Implement ammunition and reloading.
         // TODO: Implement close-range rifle bash combat.
