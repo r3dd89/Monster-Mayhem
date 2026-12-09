@@ -8596,7 +8596,7 @@ PrefabInstance:
       objectReference: {fileID: 2854904582937881600, guid: eff1547248f5c734dbfdfa97bdc4fd53, type: 3}
     - target: {fileID: 7665077117738204823, guid: 9d71d35676729694a8ff9aaa51b5c76d, type: 3}
       propertyPath: healthStartingWave
-      value: 1
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 7665077117738204823, guid: 9d71d35676729694a8ff9aaa51b5c76d, type: 3}
       propertyPath: healthPickupsPerWave
