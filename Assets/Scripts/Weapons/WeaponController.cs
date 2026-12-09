@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections;
 using UnityEngine;
@@ -8,7 +9,7 @@ using UnityEngine.UI;
 /// Controls player hitscan shooting, automatic fire,
 /// ammunition, reloading, aiming, and weapon animations.
 /// Uses WeaponShotEffects for visuals and audio,
-/// and displays hitmarkers for confirmed enemy damage.
+/// and provides visual and audio hitmarker feedback.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 public class WeaponController : MonoBehaviour
@@ -78,6 +79,25 @@ public class WeaponController : MonoBehaviour
 
     [SerializeField]
     private Color killHitmarkerColor = Color.red;
+
+    [Header("Hitmarker Audio Settings")]
+    [Tooltip("Dedicated AudioSource for hit confirmation sounds.")]
+    [SerializeField]
+    private AudioSource hitmarkerAudioSource;
+
+    [Tooltip("Sound played when an enemy takes non-lethal damage.")]
+    [SerializeField]
+    private AudioClip hitmarkerSound;
+
+    [SerializeField, Range(0f, 1f)]
+    private float hitmarkerVolume = 0.4f;
+
+    [Tooltip("Sound played when an enemy is defeated.")]
+    [SerializeField]
+    private AudioClip killHitmarkerSound;
+
+    [SerializeField, Range(0f, 1f)]
+    private float killHitmarkerVolume = 0.6f;
 
     #endregion
 
@@ -315,7 +335,7 @@ public class WeaponController : MonoBehaviour
 
             if (enemyHealth != null && !enemyHealth.IsDead)
             {
-                // Only show a marker when the shot reduces health.
+                // Only provide feedback when the shot reduces health.
                 float healthBeforeHit = enemyHealth.CurrentHealth;
 
                 enemyHealth.TakeDamage(damage);
@@ -323,6 +343,7 @@ public class WeaponController : MonoBehaviour
                 if (enemyHealth.CurrentHealth < healthBeforeHit)
                 {
                     ShowHitmarker(enemyHealth.IsDead);
+                    PlayHitmarkerSound(enemyHealth.IsDead);
                 }
             }
         }
@@ -428,6 +449,44 @@ public class WeaponController : MonoBehaviour
         if (hitmarkerGroup != null)
         {
             hitmarkerGroup.alpha = 0f;
+        }
+    }
+
+    #endregion
+
+    #region Hitmarker Audio
+
+    /// <summary>
+    /// Plays the appropriate confirmation sound
+    /// when an enemy receives confirmed damage.
+    /// </summary>
+    private void PlayHitmarkerSound(bool enemyKilled)
+    {
+        // Skip playback if no AudioSource is assigned.
+        if (hitmarkerAudioSource == null)
+        {
+            return;
+        }
+
+        // Use the kill confirmation sound for lethal hits.
+        if (enemyKilled && killHitmarkerSound != null)
+        {
+            hitmarkerAudioSource.PlayOneShot(
+                killHitmarkerSound,
+                killHitmarkerVolume
+            );
+
+            return;
+        }
+
+        // Play the regular hit sound for non-lethal hits
+        // or when no separate kill sound is assigned.
+        if (hitmarkerSound != null)
+        {
+            hitmarkerAudioSource.PlayOneShot(
+                hitmarkerSound,
+                hitmarkerVolume
+            );
         }
     }
 

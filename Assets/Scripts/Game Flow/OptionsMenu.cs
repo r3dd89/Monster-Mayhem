@@ -14,6 +14,11 @@ public class OptionsMenu : MonoBehaviour
     [Tooltip("Slider used to adjust the game's master volume.")]
     [SerializeField] private Slider volumeSlider;
 
+    [Header("Gameplay Music Settings")]
+
+    [Tooltip("Slider used to adjust gameplay music volume.")]
+    [SerializeField] private Slider gameplayMusicSlider;
+
     [Header("Sensitivity Settings")]
 
     [Tooltip("Slider used to adjust mouse and controller sensitivity.")]
@@ -25,7 +30,31 @@ public class OptionsMenu : MonoBehaviour
 
     private const string VolumePreferenceKey = "MasterVolume";
 
-    private const float DefaultVolume = 1f;
+    private const float DefaultVolume = 0.5f;
+
+    public const string GameplayMusicPreferenceKey =
+        "GameplayMusicVolume";
+
+    public const float DefaultGameplayMusicVolume = 0.15f;
+
+    #endregion
+
+    #region Startup Settings
+
+    /// <summary>
+    /// Applies the saved master volume before the first scene loads.
+    /// </summary>
+    [RuntimeInitializeOnLoadMethod(
+        RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void InitializeMasterVolume()
+    {
+        AudioListener.volume = Mathf.Clamp01(
+            PlayerPrefs.GetFloat(
+                VolumePreferenceKey,
+                DefaultVolume
+            )
+        );
+    }
 
     #endregion
 
@@ -36,7 +65,6 @@ public class OptionsMenu : MonoBehaviour
         // Load saved settings before connecting slider events.
         LoadSettings();
 
-        // Connect the master volume slider.
         if (volumeSlider != null)
         {
             volumeSlider.onValueChanged.AddListener(
@@ -44,13 +72,25 @@ public class OptionsMenu : MonoBehaviour
             );
         }
 
-        // Connect the look sensitivity slider.
+        if (gameplayMusicSlider != null)
+        {
+            gameplayMusicSlider.onValueChanged.AddListener(
+                SetGameplayMusicVolume
+            );
+        }
+
         if (sensitivitySlider != null)
         {
             sensitivitySlider.onValueChanged.AddListener(
                 SetLookSensitivity
             );
         }
+    }
+
+    private void OnEnable()
+    {
+        // Refresh settings whenever the Options menu opens.
+        LoadSettings();
     }
 
     private void OnDestroy()
@@ -63,6 +103,13 @@ public class OptionsMenu : MonoBehaviour
             );
         }
 
+        if (gameplayMusicSlider != null)
+        {
+            gameplayMusicSlider.onValueChanged.RemoveListener(
+                SetGameplayMusicVolume
+            );
+        }
+
         if (sensitivitySlider != null)
         {
             sensitivitySlider.onValueChanged.RemoveListener(
@@ -70,13 +117,11 @@ public class OptionsMenu : MonoBehaviour
             );
         }
 
-        // Save preferences before leaving the menu.
         SaveSettings();
     }
 
     private void OnApplicationQuit()
     {
-        // Preserve settings when closing the application.
         SaveSettings();
     }
 
@@ -90,7 +135,6 @@ public class OptionsMenu : MonoBehaviour
     /// </summary>
     private void LoadSettings()
     {
-        // Load the saved master volume.
         float savedVolume = Mathf.Clamp01(
             PlayerPrefs.GetFloat(
                 VolumePreferenceKey,
@@ -98,7 +142,13 @@ public class OptionsMenu : MonoBehaviour
             )
         );
 
-        // Load the saved look sensitivity multiplier.
+        float savedMusicVolume = Mathf.Clamp01(
+            PlayerPrefs.GetFloat(
+                GameplayMusicPreferenceKey,
+                DefaultGameplayMusicVolume
+            )
+        );
+
         float savedSensitivity = Mathf.Clamp(
             PlayerPrefs.GetFloat(
                 PlayerLook.SensitivityPreferenceKey,
@@ -116,6 +166,13 @@ public class OptionsMenu : MonoBehaviour
         {
             volumeSlider.SetValueWithoutNotify(
                 savedVolume
+            );
+        }
+
+        if (gameplayMusicSlider != null)
+        {
+            gameplayMusicSlider.SetValueWithoutNotify(
+                savedMusicVolume
             );
         }
 
@@ -138,12 +195,28 @@ public class OptionsMenu : MonoBehaviour
     {
         volume = Mathf.Clamp01(volume);
 
-        // Apply the volume immediately.
         AudioListener.volume = volume;
 
-        // Store the player's selected volume.
         PlayerPrefs.SetFloat(
             VolumePreferenceKey,
+            volume
+        );
+    }
+
+    #endregion
+
+    #region Gameplay Music Settings
+
+    /// <summary>
+    /// Stores the player's preferred gameplay music volume.
+    /// GameplayMusicController applies this value.
+    /// </summary>
+    public void SetGameplayMusicVolume(float volume)
+    {
+        volume = Mathf.Clamp01(volume);
+
+        PlayerPrefs.SetFloat(
+            GameplayMusicPreferenceKey,
             volume
         );
     }
