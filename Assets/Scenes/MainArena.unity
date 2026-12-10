@@ -1572,9 +1572,33 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 0}
     - target: {fileID: 5865007379934749302, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
+      propertyPath: muzzlePoint
+      value: 
+      objectReference: {fileID: 1158804474}
+    - target: {fileID: 5865007379934749302, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
+      propertyPath: shotgunFireSound
+      value: 
+      objectReference: {fileID: 8300000, guid: 874939faa4335334bb0284d691cd0885, type: 3}
+    - target: {fileID: 5865007379934749302, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
+      propertyPath: shotgunEmptySound
+      value: 
+      objectReference: {fileID: 8300000, guid: bc8865ca72ddc414e8d0a99a4ff4d9f7, type: 3}
+    - target: {fileID: 5865007379934749302, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
+      propertyPath: shotgunMuzzlePoint
+      value: 
+      objectReference: {fileID: 496463189}
+    - target: {fileID: 5865007379934749302, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
+      propertyPath: shotgunReloadSound
+      value: 
+      objectReference: {fileID: 8300000, guid: 957ff88287f7e8a40a81d84a116eb9dd, type: 3}
+    - target: {fileID: 5865007379934749302, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
       propertyPath: muzzleFlashLifetime
       value: 0.1
       objectReference: {fileID: 0}
+    - target: {fileID: 5865007379934749302, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
+      propertyPath: shotgunMuzzleFlashPrefab
+      value: 
+      objectReference: {fileID: 199458, guid: 4aa4c63f0f9d6a84dbaeed6b9caeca80, type: 3}
     - target: {fileID: 6389464620833425466, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
       propertyPath: moveSpeed
       value: 6
@@ -44281,6 +44305,11 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!4 &1158804474 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7885893802225263678, guid: 3b432c552c9125541b67542e0ae6be1e, type: 3}
+  m_PrefabInstance: {fileID: 28990708}
+  m_PrefabAsset: {fileID: 0}
 --- !u!114 &1161383996
 MonoBehaviour:
   m_ObjectHideFlags: 0
