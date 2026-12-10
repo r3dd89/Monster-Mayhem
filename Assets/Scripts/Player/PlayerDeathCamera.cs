@@ -1,20 +1,36 @@
-
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Handles the player's death presentation.
-/// Hides the first-person arms and weapon, reveals the
-/// full-body Space Soldier, activates the existing Dead
-/// animation, and moves the camera behind the character.
-/// Displays the Game Over menu after the death sequence.
+/// Handles player character visibility and death presentation.
+/// Supports both first-person arms and full-body characters.
+/// Plays the death animation, moves the camera behind the
+/// soldier, and displays the Game Over menu.
 /// </summary>
 [RequireComponent(typeof(PlayerHealth))]
 public class PlayerDeathCamera : MonoBehaviour
 {
+    #region Character Presentation Mode
+
+    private enum CharacterPresentationMode
+    {
+        FPSArms,
+        FullBody
+    }
+
+    #endregion
+
     #region Serialized Fields
 
+    [Header("Character Presentation Settings")]
+
+    [Tooltip("Determines which character is visible during gameplay.")]
+    [SerializeField]
+    private CharacterPresentationMode presentationMode =
+        CharacterPresentationMode.FPSArms;
+
+    [Space(10)]
     [Header("Camera References")]
 
     [Tooltip("The player's existing first-person camera.")]
@@ -25,6 +41,7 @@ public class PlayerDeathCamera : MonoBehaviour
     [SerializeField]
     private Transform soldierTransform;
 
+    [Space(10)]
     [Header("Death Camera Settings")]
 
     [Tooltip("Time required for the camera to pull behind the soldier.")]
@@ -43,6 +60,7 @@ public class PlayerDeathCamera : MonoBehaviour
     [SerializeField, Range(0.1f, 3f)]
     private float lookAtHeight = 1f;
 
+    [Space(10)]
     [Header("Death Animation Settings")]
 
     [Tooltip("Animator controlling the full-body Space Soldier.")]
@@ -53,9 +71,10 @@ public class PlayerDeathCamera : MonoBehaviour
     [SerializeField]
     private string deathBoolName = "Dead";
 
+    [Space(10)]
     [Header("Character Visibility")]
 
-    [Tooltip("The Easy FPS arms and rifle visible during gameplay.")]
+    [Tooltip("The Easy FPS arms and rifle.")]
     [SerializeField]
     private GameObject fpsCharacter;
 
@@ -71,6 +90,7 @@ public class PlayerDeathCamera : MonoBehaviour
     [SerializeField]
     private string hiddenHeadLayerName = "FirstPersonHidden";
 
+    [Space(10)]
     [Header("Game Over Settings")]
 
     [Tooltip("Optional Game Over UI panel.")]
@@ -103,8 +123,7 @@ public class PlayerDeathCamera : MonoBehaviour
     // Stores the original rifle's renderers.
     private Renderer[] originalRifleRenderers;
 
-    // Tracks whether the original rifle was hidden
-    // through its GameObject rather than its renderers.
+    // Preserves the rifle's original active state.
     private bool originalRifleWasActive;
 
     #endregion
@@ -122,7 +141,8 @@ public class PlayerDeathCamera : MonoBehaviour
         // if no camera was assigned manually.
         if (playerCamera == null)
         {
-            PlayerInput playerInput = GetComponent<PlayerInput>();
+            PlayerInput playerInput =
+                GetComponent<PlayerInput>();
 
             if (playerInput != null)
             {
@@ -166,10 +186,10 @@ public class PlayerDeathCamera : MonoBehaviour
                 <Animator>(true);
         }
 
-        // Cache visual components before hiding anything.
+        // Cache visual components before changing visibility.
         CacheCharacterRenderers();
 
-        // Initialize first-person gameplay visibility.
+        // Initialize the selected character presentation.
         SetGameplayVisibility();
 
         // Reset the existing Dead Bool.
@@ -187,8 +207,7 @@ public class PlayerDeathCamera : MonoBehaviour
 
     private void Update()
     {
-        // Detect player death through PlayerHealth.
-        // The sequence should start only once.
+        // Detect player death and start the sequence once.
         if (!deathSequenceStarted &&
             playerHealth != null &&
             playerHealth.IsDead)
@@ -209,8 +228,8 @@ public class PlayerDeathCamera : MonoBehaviour
     {
         if (fullBodySoldier != null)
         {
-            // The full-body soldier must remain active
-            // so its Animator can play when death occurs.
+            // Keep the soldier active so its Animator
+            // remains available during gameplay and death.
             if (!fullBodySoldier.activeSelf)
             {
                 fullBodySoldier.SetActive(true);
@@ -233,27 +252,51 @@ public class PlayerDeathCamera : MonoBehaviour
     }
 
     /// <summary>
-    /// Shows the FPS weapon and hides the full-body
-    /// soldier during normal gameplay.
+    /// Configures character visibility according to
+    /// the selected presentation mode.
     /// </summary>
     private void SetGameplayVisibility()
     {
-        // The first-person arms and rifle are visible.
-        if (fpsCharacter != null)
+        switch (presentationMode)
         {
-            fpsCharacter.SetActive(true);
+            case CharacterPresentationMode.FPSArms:
+
+                // Preserve the original FPS presentation.
+                if (fpsCharacter != null)
+                {
+                    fpsCharacter.SetActive(true);
+                }
+
+                SetSoldierVisible(false);
+                SetOriginalRifleVisible(false);
+
+                break;
+
+            case CharacterPresentationMode.FullBody:
+
+                // Disable the separate Easy FPS character.
+                if (fpsCharacter != null)
+                {
+                    fpsCharacter.SetActive(false);
+                }
+
+                // Keep the PolygonR character visible.
+                SetSoldierVisible(true);
+
+                // Display the original sci-fi rifle.
+                SetOriginalRifleVisible(true);
+
+                // Hide head meshes from the gameplay camera
+                // to reduce first-person camera clipping.
+                HideHeadMeshes();
+
+                break;
         }
-
-        // Hide all full-body soldier meshes.
-        SetSoldierVisible(false);
-
-        // Keep the original rifle hidden.
-        SetOriginalRifleVisible(false);
     }
 
     /// <summary>
-    /// Enables or disables the full-body soldier meshes
-    /// without disabling its Animator or skeleton.
+    /// Controls full-body soldier renderers without
+    /// disabling the Animator or skeleton.
     /// </summary>
     private void SetSoldierVisible(bool visible)
     {
@@ -289,7 +332,6 @@ public class PlayerDeathCamera : MonoBehaviour
                 continue;
             }
 
-            // Reveal the soldier's body at death.
             bodyRenderer.enabled = visible;
         }
     }
@@ -305,9 +347,7 @@ public class PlayerDeathCamera : MonoBehaviour
             return;
         }
 
-        // Preserve the original weapon hierarchy.
-        // If the rifle was inactive, activate it only
-        // when it needs to appear during death.
+        // Activate the rifle when it needs to be visible.
         if (visible &&
             !originalRifleVisualRoot.activeSelf)
         {
@@ -330,8 +370,8 @@ public class PlayerDeathCamera : MonoBehaviour
             }
         }
 
-        // Preserve the original active state until
-        // the death sequence needs the weapon.
+        // Preserve the rifle's original inactive state
+        // when using the FPS arms presentation.
         if (!visible &&
             !originalRifleWasActive)
         {
@@ -340,21 +380,43 @@ public class PlayerDeathCamera : MonoBehaviour
     }
 
     /// <summary>
-    /// Switches from the first-person weapon to
-    /// the visible full-body soldier at death.
+    /// Excludes the hidden head layer from the
+    /// first-person gameplay camera.
+    /// </summary>
+    private void HideHeadMeshes()
+    {
+        int headLayer =
+            LayerMask.NameToLayer(hiddenHeadLayerName);
+
+        if (headLayer < 0)
+        {
+            return;
+        }
+
+        // Hide the head from the camera without
+        // disabling the character's skeleton.
+        if (playerCamera != null)
+        {
+            playerCamera.cullingMask &= ~(1 << headLayer);
+        }
+    }
+
+    /// <summary>
+    /// Ensures the complete soldier is visible
+    /// during the death presentation.
     /// </summary>
     private void SetDeathVisibility()
     {
-        // Hide the Easy FPS arms and gun.
+        // Disable the Easy FPS arms if assigned.
         if (fpsCharacter != null)
         {
             fpsCharacter.SetActive(false);
         }
 
-        // Reveal the full-body soldier.
+        // Reveal or maintain the full-body soldier.
         SetSoldierVisible(true);
 
-        // Restore the rifle attached to its hand.
+        // Keep the original rifle visible.
         SetOriginalRifleVisible(true);
 
         // Restore visibility of hidden head meshes.
@@ -399,9 +461,6 @@ public class PlayerDeathCamera : MonoBehaviour
                 }
             }
         }
-
-        // TODO: Restore missing head mesh objects from
-        // the original soldier prefab if they were deleted.
     }
 
     #endregion
@@ -409,8 +468,8 @@ public class PlayerDeathCamera : MonoBehaviour
     #region Death Sequence
 
     /// <summary>
-    /// Switches character visuals, plays death animation,
-    /// and starts the camera and Game Over sequence.
+    /// Updates character visibility, plays the death
+    /// animation, and starts the camera sequence.
     /// </summary>
     private void BeginDeathSequence()
     {
@@ -421,20 +480,18 @@ public class PlayerDeathCamera : MonoBehaviour
 
         deathSequenceStarted = true;
 
-        // Change the character's visual presentation.
+        // Prepare the complete soldier for the death camera.
         SetDeathVisibility();
 
         // Activate the existing death animation.
         PlayDeathAnimation();
 
-        // Keep the Game Over interface hidden
-        // while the death sequence begins.
+        // Keep Game Over hidden during the death sequence.
         if (gameOverPanel != null)
         {
             gameOverPanel.SetActive(false);
         }
 
-        // Start the complete presentation sequence.
         StartCoroutine(DeathSequenceRoutine());
     }
 
@@ -448,8 +505,8 @@ public class PlayerDeathCamera : MonoBehaviour
 
         if (playerCamera != null)
         {
-            // Detach the camera from the Player so its
-            // movement is independent of the character.
+            // Detach the camera so its movement
+            // is independent of the character.
             playerCamera.transform.SetParent(null, true);
 
             yield return StartCoroutine(PullCameraBack());
@@ -462,7 +519,7 @@ public class PlayerDeathCamera : MonoBehaviour
             );
         }
 
-        // The menu must not interrupt camera movement.
+        // Prevent the menu from interrupting camera movement.
         float elapsedTime =
             Time.unscaledTime - startTime;
 
@@ -504,12 +561,10 @@ public class PlayerDeathCamera : MonoBehaviour
         // Keep the Animator active during death.
         soldierAnimator.enabled = true;
 
-        // Allow the animation to continue even if
-        // another system pauses scaled game time.
+        // Allow animation to continue when gameplay is paused.
         soldierAnimator.updateMode =
             AnimatorUpdateMode.UnscaledTime;
 
-        // Check that the configured Bool exists.
         if (!HasDeadBoolParameter())
         {
             Debug.LogWarning(
@@ -521,7 +576,7 @@ public class PlayerDeathCamera : MonoBehaviour
             return;
         }
 
-        // Trigger the existing tested death animation.
+        // Trigger the existing death animation.
         soldierAnimator.SetBool(
             deathBoolName,
             true
@@ -529,8 +584,8 @@ public class PlayerDeathCamera : MonoBehaviour
     }
 
     /// <summary>
-    /// Verifies the soldier Animator has the expected
-    /// Bool parameter before assigning its value.
+    /// Verifies that the Animator contains the
+    /// configured death Bool parameter.
     /// </summary>
     private bool HasDeadBoolParameter()
     {
@@ -575,8 +630,8 @@ public class PlayerDeathCamera : MonoBehaviour
 
         while (elapsedTime < pullbackDuration)
         {
-            // Use unscaled time so the transition
-            // continues even if gameplay was paused.
+            // Continue the transition independently
+            // of the gameplay time scale.
             elapsedTime += Time.unscaledDeltaTime;
 
             float progress = Mathf.Clamp01(
@@ -589,13 +644,11 @@ public class PlayerDeathCamera : MonoBehaviour
                 progress
             );
 
-            // Calculate the current target position.
             CalculateDeathCameraPose(
                 out Vector3 targetPosition,
                 out Quaternion targetRotation
             );
 
-            // Smoothly move the camera toward its target.
             playerCamera.transform.position = Vector3.Lerp(
                 startPosition,
                 targetPosition,
@@ -699,10 +752,6 @@ public class PlayerDeathCamera : MonoBehaviour
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
-
-        // TODO: Ensure Restart and Main Menu buttons
-        // restore Time.timeScale before loading scenes.
-        // TODO: Connect final GameManager defeat flow.
     }
 
     #endregion
