@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections;
 using UnityEngine;
@@ -6,17 +5,44 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Controls player hitscan shooting, automatic fire,
-/// ammunition, reloading, aiming, and weapon animations.
-/// Uses WeaponShotEffects for visuals and audio,
-/// and provides visual and audio hitmarker feedback.
+/// Manages weapon ownership, switching, ammunition,
+/// firing, aiming, reloading, and laser energy.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 public class WeaponController : MonoBehaviour
 {
+    #region Weapon Types
+
+    public enum WeaponType
+    {
+        AssaultRifle,
+        Shotgun,
+        LaserGun
+    }
+
+    [Serializable]
+    private class WeaponView
+    {
+        public GameObject weaponRoot;
+        public Transform aimTransform;
+        public Animator animator;
+        public WeaponShotEffects shotEffects;
+
+        public Vector3 aimPosition =
+            new Vector3(-0.035f, -1.262f, 0.152f);
+
+        public Vector3 aimRotation = Vector3.zero;
+    }
+
+    #endregion
+
     #region Serialized Fields
 
-    [Header("Weapon Settings")]
+    [Header("Game References")]
+    [SerializeField] private WaveSpawner waveSpawner;
+    [SerializeField] private PlayerHealth playerHealth;
+
+    [Header("Assault Rifle Settings")]
     [SerializeField, Range(1f, 100f)]
     private float damage = 20f;
 
@@ -24,33 +50,92 @@ public class WeaponController : MonoBehaviour
     private float fireRange = 100f;
 
     [SerializeField, Range(0.05f, 2f)]
-    private float fireInterval = 0.25f;
+    private float fireInterval = 0.15f;
 
-    [Header("Ammunition Settings")]
+    [Header("Assault Rifle Ammunition")]
     [SerializeField, Min(1)]
-    private int magazineSize = 12;
+    private int magazineSize = 30;
 
     [SerializeField, Min(0)]
-    private int startingReserveAmmo = 48;
+    private int startingReserveAmmo = 90;
 
     [SerializeField, Range(0.1f, 5f)]
     private float reloadDuration = 1.5f;
 
     [Header("Reload Settings")]
+    [SerializeField] private bool automaticReload = true;
+
+    [Header("Shotgun Settings")]
+    [SerializeField, Min(1f)]
+    private float shotgunPelletDamage = 15f;
+
+    [SerializeField, Range(1, 20)]
+    private int shotgunPelletCount = 8;
+
+    [SerializeField, Range(1f, 30f)]
+    private float shotgunSpread = 8f;
+
+    [SerializeField, Range(1f, 20f)]
+    private float shotgunAimSpread = 4f;
+
+    [SerializeField, Min(1f)]
+    private float shotgunRange = 25f;
+
+    [SerializeField, Min(0.05f)]
+    private float shotgunFireInterval = 0.85f;
+
+    [Header("Shotgun Ammunition")]
+    [SerializeField, Min(1)]
+    private int shotgunMagazineSize = 6;
+
+    [SerializeField, Min(0)]
+    private int shotgunStartingReserveAmmo = 24;
+
+    [SerializeField, Min(0.1f)]
+    private float shotgunReloadDuration = 2f;
+
+    [Header("Laser Gun Settings")]
+    [SerializeField, Min(1)]
+    private int laserStartingWave = 4;
+
+    [SerializeField, Min(1)]
+    private int laserFinalWave = 5;
+
+    [SerializeField, Min(1f)]
+    private float laserEnergyDuration = 50f;
+
+    [SerializeField, Min(1f)]
+    private float laserRange = 150f;
+
+    [SerializeField, Min(0.05f)]
+    private float laserFireInterval = 0.8f;
+
+    [Header("Weapon Switching")]
     [SerializeField]
-    private bool automaticReload = true;
+    private GameObject assaultRifleWeaponRoot;
+
+    [SerializeField]
+    private WeaponView shotgunView = new WeaponView();
+
+    [SerializeField]
+    private WeaponView laserView = new WeaponView();
+
+    [SerializeField, Min(0f)]
+    private float weaponSwitchDelay = 0.2f;
+
+    [Header("Weapon Inventory - Runtime Status")]
+    [SerializeField] private bool ownsAssaultRifle = true;
+    [SerializeField] private bool ownsShotgun;
+    [SerializeField] private bool ownsLaserGun;
 
     [Header("Animation Settings")]
-    [SerializeField]
-    private Animator soldierAnimator;
+    [SerializeField] private Animator soldierAnimator;
 
     [Header("FPS Animation Settings")]
-    [SerializeField]
-    private Animator fpsAnimator;
+    [SerializeField] private Animator fpsAnimator;
 
-    [Header("Aim Settings")]
-    [SerializeField]
-    private Transform fpsWeaponTransform;
+    [Header("Assault Rifle Aim Settings")]
+    [SerializeField] private Transform fpsWeaponTransform;
 
     [SerializeField, Range(1f, 30f)]
     private float aimTransitionSpeed = 12f;
@@ -62,39 +147,27 @@ public class WeaponController : MonoBehaviour
     [SerializeField]
     private Vector3 aimRotation = Vector3.zero;
 
-    [Header("Weapon Effects")]
+    [Header("Assault Rifle Weapon Effects")]
     [SerializeField]
     private WeaponShotEffects weaponShotEffects;
 
     [Header("Hitmarker Settings")]
-    [Tooltip("CanvasGroup on the centered hitmarker UI object.")]
-    [SerializeField]
-    private CanvasGroup hitmarkerGroup;
+    [SerializeField] private CanvasGroup hitmarkerGroup;
 
     [SerializeField, Range(0.05f, 1f)]
     private float hitmarkerDuration = 0.15f;
 
-    [SerializeField]
-    private Color hitmarkerColor = Color.white;
-
-    [SerializeField]
-    private Color killHitmarkerColor = Color.red;
+    [SerializeField] private Color hitmarkerColor = Color.white;
+    [SerializeField] private Color killHitmarkerColor = Color.red;
 
     [Header("Hitmarker Audio Settings")]
-    [Tooltip("Dedicated AudioSource for hit confirmation sounds.")]
-    [SerializeField]
-    private AudioSource hitmarkerAudioSource;
-
-    [Tooltip("Sound played when an enemy takes non-lethal damage.")]
-    [SerializeField]
-    private AudioClip hitmarkerSound;
+    [SerializeField] private AudioSource hitmarkerAudioSource;
+    [SerializeField] private AudioClip hitmarkerSound;
 
     [SerializeField, Range(0f, 1f)]
     private float hitmarkerVolume = 0.4f;
 
-    [Tooltip("Sound played when an enemy is defeated.")]
-    [SerializeField]
-    private AudioClip killHitmarkerSound;
+    [SerializeField] private AudioClip killHitmarkerSound;
 
     [SerializeField, Range(0f, 1f)]
     private float killHitmarkerVolume = 0.6f;
@@ -109,20 +182,32 @@ public class WeaponController : MonoBehaviour
     private InputAction attackAction;
     private InputAction aimAction;
 
-    private int currentAmmo;
-    private int reserveAmmo;
+    private WeaponType currentWeapon =
+        WeaponType.AssaultRifle;
+
+    private WeaponType lastBallisticWeapon =
+        WeaponType.AssaultRifle;
+
+    private readonly int[] weaponAmmo = new int[2];
+    private readonly int[] weaponReserve = new int[2];
+
+    private readonly Vector3[] hipFirePositions =
+        new Vector3[3];
+
+    private readonly Quaternion[] hipFireRotations =
+        new Quaternion[3];
 
     private float nextFireTime;
 
     private bool isReloading;
     private bool isAiming;
     private bool isFiringHeld;
+    private bool waitForAttackRelease;
 
-    private Vector3 hipFirePosition;
-    private Quaternion hipFireRotation;
-
-    private bool hasFpsAimParameter;
-    private bool hasFpsReloadParameter;
+    private int laserChargeWave;
+    private bool laserTimerStarted;
+    private float laserExpirationTime;
+    private int lastDisplayedLaserSeconds = -1;
 
     private Graphic[] hitmarkerGraphics;
     private float hitmarkerTimeRemaining;
@@ -131,19 +216,92 @@ public class WeaponController : MonoBehaviour
 
     #region Public Properties
 
-    public int CurrentAmmo => currentAmmo;
-    public int ReserveAmmo => reserveAmmo;
-    public int MagazineSize => magazineSize;
+    public WeaponType CurrentWeapon => currentWeapon;
+
+    public bool OwnsAssaultRifle => ownsAssaultRifle;
+    public bool OwnsShotgun => ownsShotgun;
+    public bool OwnsLaserGun => ownsLaserGun;
+
     public bool IsReloading => isReloading;
     public bool IsAiming => isAiming;
+
+    public bool IsLaserEquipped =>
+        currentWeapon == WeaponType.LaserGun;
+
+    public string CurrentWeaponName
+    {
+        get
+        {
+            switch (currentWeapon)
+            {
+                case WeaponType.Shotgun:
+                    return "Shotgun";
+
+                case WeaponType.LaserGun:
+                    return "Laser Gun";
+
+                default:
+                    return "Assault Rifle";
+            }
+        }
+    }
+
+    public int CurrentAmmo => IsLaserEquipped
+        ? Mathf.CeilToInt(LaserSecondsRemaining)
+        : weaponAmmo[(int)currentWeapon];
+
+    public int ReserveAmmo => IsLaserEquipped
+        ? 0
+        : weaponReserve[(int)currentWeapon];
+
+    public int MagazineSize => IsLaserEquipped
+        ? Mathf.CeilToInt(laserEnergyDuration)
+        : currentWeapon == WeaponType.Shotgun
+            ? shotgunMagazineSize
+            : magazineSize;
+
+    public bool IsLaserUnlocked =>
+        ownsLaserGun &&
+        laserChargeWave >= laserStartingWave;
+
+    public bool IsLaserAvailable =>
+        ownsLaserGun &&
+        LaserSecondsRemaining > 0f;
+
+    public float LaserSecondsRemaining
+    {
+        get
+        {
+            if (!ownsLaserGun ||
+                waveSpawner == null ||
+                !waveSpawner.IsWaveFighting ||
+                waveSpawner.CurrentWave != laserChargeWave ||
+                laserChargeWave < laserStartingWave ||
+                laserChargeWave > laserFinalWave)
+            {
+                return 0f;
+            }
+
+            if (!laserTimerStarted)
+            {
+                return laserEnergyDuration;
+            }
+
+            return Mathf.Max(
+                0f,
+                laserExpirationTime - Time.time
+            );
+        }
+    }
 
     #endregion
 
     #region Events
 
     public event Action<int, int> AmmoChanged;
-
     public event Action<bool> ReloadStateChanged;
+    public event Action<string> WeaponChanged;
+    public event Action<WeaponType> WeaponAcquired;
 
     #endregion
 
@@ -152,7 +310,6 @@ public class WeaponController : MonoBehaviour
     private void Awake()
     {
         playerInput = GetComponent<PlayerInput>();
-
         playerCamera = playerInput.camera;
 
         if (playerCamera == null)
@@ -160,41 +317,33 @@ public class WeaponController : MonoBehaviour
             playerCamera = GetComponentInChildren<Camera>();
         }
 
-        currentAmmo = magazineSize;
-        reserveAmmo = startingReserveAmmo;
+        if (playerHealth == null)
+        {
+            playerHealth = GetComponent<PlayerHealth>();
+        }
 
-        isReloading = false;
-        isAiming = false;
-        isFiringHeld = false;
+        // Start with the existing assault rifle only.
+        ownsAssaultRifle = true;
+        ownsShotgun = false;
+        ownsLaserGun = false;
 
-        // Cache the hitmarker graphics and hide them at startup.
+        weaponAmmo[0] = magazineSize;
+        weaponReserve[0] = startingReserveAmmo;
+
+        weaponAmmo[1] = 0;
+        weaponReserve[1] = 0;
+
         InitializeHitmarker();
 
-        // Preserve the existing hip-fire positioning.
-        if (fpsWeaponTransform != null)
-        {
-            hipFirePosition =
-                fpsWeaponTransform.localPosition;
+        CacheHipFirePose(WeaponType.AssaultRifle);
+        CacheHipFirePose(WeaponType.Shotgun);
+        CacheHipFirePose(WeaponType.LaserGun);
 
-            hipFireRotation =
-                fpsWeaponTransform.localRotation;
-        }
-
-        // Check the Easy FPS Animator's parameters.
-        if (fpsAnimator != null &&
-            fpsAnimator.runtimeAnimatorController != null)
-        {
-            hasFpsAimParameter =
-                HasBoolParameter(fpsAnimator, "aiming");
-
-            hasFpsReloadParameter =
-                HasBoolParameter(fpsAnimator, "reloading");
-        }
+        SetWeaponVisuals();
     }
 
     private void Start()
     {
-        // Find the existing Input System actions.
         if (playerInput.actions != null)
         {
             attackAction =
@@ -210,34 +359,36 @@ public class WeaponController : MonoBehaviour
 
     private void Update()
     {
-        // Do not process weapon inputs while paused.
-        if (Time.timeScale <= 0f)
+        if (!CanUseWeapons())
         {
             return;
         }
 
-        // Hide the hitmarker after its display duration.
+        UpdateLaserEnergy();
         UpdateHitmarker();
 
-        // Read the fire button continuously.
         if (attackAction != null)
         {
             isFiringHeld = attackAction.IsPressed();
         }
 
-        // Read the aim button continuously.
+        if (!isFiringHeld)
+        {
+            waitForAttackRelease = false;
+        }
+
         if (aimAction != null)
         {
             SetAiming(aimAction.IsPressed());
         }
 
-        // Allow automatic fire in hip-fire and ADS.
-        if (isFiringHeld && !isReloading)
+        if (isFiringHeld &&
+            !isReloading &&
+            !waitForAttackRelease)
         {
             Fire();
         }
 
-        // Smoothly move between hip-fire and ADS.
         UpdateAimPosition();
     }
 
@@ -248,6 +399,7 @@ public class WeaponController : MonoBehaviour
 
         isFiringHeld = false;
         isAiming = false;
+        waitForAttackRelease = true;
 
         if (isReloading)
         {
@@ -255,129 +407,919 @@ public class WeaponController : MonoBehaviour
             ReloadStateChanged?.Invoke(false);
         }
 
+        ResetWeaponPose(currentWeapon);
         UpdateAnimationStates();
+    }
+
+    private bool CanUseWeapons()
+    {
+        if (!isActiveAndEnabled ||
+            Time.timeScale <= 0f)
+        {
+            return false;
+        }
+
+        if (playerHealth != null && playerHealth.IsDead)
+        {
+            return false;
+        }
+
+        if (waveSpawner != null && waveSpawner.IsVictory)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    #endregion
+
+    #region Weapon Inventory
+
+    /// <summary>
+    /// Checks whether the player owns the selected weapon.
+    /// </summary>
+    public bool HasWeapon(WeaponType weapon)
+    {
+        switch (weapon)
+        {
+            case WeaponType.AssaultRifle:
+                return ownsAssaultRifle;
+
+            case WeaponType.Shotgun:
+                return ownsShotgun;
+
+            case WeaponType.LaserGun:
+                return ownsLaserGun;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Adds a newly collected weapon to the inventory.
+    /// </summary>
+    public bool TryAcquireWeapon(
+        WeaponType weapon,
+        bool autoEquip = false)
+    {
+        if (!CanUseWeapons() || HasWeapon(weapon))
+        {
+            return false;
+        }
+
+        switch (weapon)
+        {
+            case WeaponType.AssaultRifle:
+                ownsAssaultRifle = true;
+                weaponAmmo[0] = magazineSize;
+                weaponReserve[0] = startingReserveAmmo;
+                break;
+
+            case WeaponType.Shotgun:
+                ownsShotgun = true;
+
+                weaponAmmo[1] = shotgunMagazineSize;
+                weaponReserve[1] =
+                    shotgunStartingReserveAmmo;
+
+                break;
+
+            case WeaponType.LaserGun:
+                ownsLaserGun = true;
+                UpdateLaserEnergy();
+                break;
+
+            default:
+                return false;
+        }
+
+        WeaponAcquired?.Invoke(weapon);
+
+        if (autoEquip)
+        {
+            EquipWeapon(weapon);
+        }
+
+        return true;
+    }
+
+    #endregion
+
+    #region Weapon Switching
+
+    public void EquipWeapon(WeaponType weapon)
+    {
+        if (!CanUseWeapons())
+        {
+            return;
+        }
+
+        UpdateLaserEnergy();
+
+        if (weapon == currentWeapon ||
+            !CanEquipWeapon(weapon))
+        {
+            return;
+        }
+
+        // Cancel any unfinished reload.
+        if (isReloading)
+        {
+            StopAllCoroutines();
+            isReloading = false;
+            ReloadStateChanged?.Invoke(false);
+        }
+
+        isAiming = false;
+
+        UpdateAnimationStates();
+        ResetWeaponPose(currentWeapon);
+
+        currentWeapon = weapon;
+
+        if (!IsLaserEquipped)
+        {
+            lastBallisticWeapon = currentWeapon;
+        }
+
+        nextFireTime = Mathf.Max(
+            nextFireTime,
+            Time.time + weaponSwitchDelay
+        );
+
+        // Prevent accidental firing during switching.
+        waitForAttackRelease =
+            isFiringHeld ||
+            (attackAction != null &&
+             attackAction.IsPressed());
+
+        SetWeaponVisuals();
+        ResetWeaponPose(currentWeapon);
+        UpdateAnimationStates();
+
+        WeaponChanged?.Invoke(CurrentWeaponName);
+        NotifyAmmoChanged();
+    }
+
+    private bool CanEquipWeapon(WeaponType weapon)
+    {
+        if (!HasWeapon(weapon))
+        {
+            return false;
+        }
+
+        switch (weapon)
+        {
+            case WeaponType.AssaultRifle:
+                return true;
+
+            case WeaponType.Shotgun:
+                return assaultRifleWeaponRoot != null &&
+                       shotgunView.weaponRoot != null;
+
+            case WeaponType.LaserGun:
+                return assaultRifleWeaponRoot != null &&
+                       laserView.weaponRoot != null &&
+                       IsLaserUnlocked;
+
+            default:
+                return false;
+        }
+    }
+
+    private void SetWeaponVisuals()
+    {
+        if (assaultRifleWeaponRoot != null)
+        {
+            assaultRifleWeaponRoot.SetActive(
+                currentWeapon == WeaponType.AssaultRifle &&
+                ownsAssaultRifle
+            );
+        }
+
+        if (shotgunView.weaponRoot != null)
+        {
+            shotgunView.weaponRoot.SetActive(
+                currentWeapon == WeaponType.Shotgun &&
+                ownsShotgun
+            );
+        }
+
+        if (laserView.weaponRoot != null)
+        {
+            laserView.weaponRoot.SetActive(
+                currentWeapon == WeaponType.LaserGun &&
+                ownsLaserGun
+            );
+        }
+    }
+
+    #endregion
+
+    #region Laser Energy Management
+
+    /// <summary>
+    /// Recharges the laser once during each eligible wave.
+    /// </summary>
+    private void UpdateLaserEnergy()
+    {
+        if (waveSpawner == null || !ownsLaserGun)
+        {
+            return;
+        }
+
+        int currentWave = waveSpawner.CurrentWave;
+
+        if (waveSpawner.IsWaveFighting &&
+            currentWave >= laserStartingWave &&
+            currentWave <= laserFinalWave &&
+            currentWave > laserChargeWave)
+        {
+            laserChargeWave = currentWave;
+
+            laserTimerStarted = false;
+            laserExpirationTime = 0f;
+            lastDisplayedLaserSeconds = -1;
+        }
+
+        int remainingSeconds =
+            Mathf.CeilToInt(LaserSecondsRemaining);
+
+        if (remainingSeconds != lastDisplayedLaserSeconds)
+        {
+            lastDisplayedLaserSeconds = remainingSeconds;
+
+            if (IsLaserEquipped)
+            {
+                NotifyAmmoChanged();
+            }
+        }
+    }
+
+    private void StartLaserTimer()
+    {
+        if (laserTimerStarted)
+        {
+            return;
+        }
+
+        laserTimerStarted = true;
+
+        laserExpirationTime =
+            Time.time + laserEnergyDuration;
     }
 
     #endregion
 
     #region Weapon Firing
 
-    /// <summary>
-    /// Fires one hitscan shot when the cooldown allows.
-    /// Plays visual and audio effects for each shot.
-    /// </summary>
     private void Fire()
     {
-        // Prevent firing during reload or cooldown.
-        if (isReloading || Time.time < nextFireTime)
+        if (!CanUseWeapons() ||
+            !HasWeapon(currentWeapon) ||
+            isReloading ||
+            waitForAttackRelease ||
+            Time.time < nextFireTime ||
+            playerCamera == null)
         {
             return;
         }
 
-        // Handle an empty magazine.
-        if (currentAmmo <= 0)
+        switch (currentWeapon)
         {
-            nextFireTime = Time.time + fireInterval;
+            case WeaponType.AssaultRifle:
+                FireAssaultRifle();
+                break;
 
-            if (automaticReload && reserveAmmo > 0)
+            case WeaponType.Shotgun:
+                FireShotgun();
+                break;
+
+            case WeaponType.LaserGun:
+                FireLaser();
+                break;
+        }
+    }
+
+    private void FireAssaultRifle()
+    {
+        if (!ConsumeBallisticRound(
+            WeaponType.AssaultRifle,
+            fireInterval))
+        {
+            return;
+        }
+
+        bool enemyDamaged = false;
+        bool enemyKilled = false;
+
+        ProcessShot(
+            GetCameraRay(),
+            damage,
+            fireRange,
+            false,
+            out Vector3 hitPosition,
+            out Vector3 hitNormal,
+            out bool hasHit,
+            ref enemyDamaged,
+            ref enemyKilled
+        );
+
+        PlayShotEffects(hitPosition, hitNormal, hasHit);
+        ProcessHitFeedback(enemyDamaged, enemyKilled);
+        FinishBallisticShot();
+    }
+
+    private void FireShotgun()
+    {
+        if (!ConsumeBallisticRound(
+            WeaponType.Shotgun,
+            shotgunFireInterval))
+        {
+            return;
+        }
+
+        float spread = isAiming
+            ? shotgunAimSpread
+            : shotgunSpread;
+
+        bool enemyDamaged = false;
+        bool enemyKilled = false;
+
+        Vector3 effectPosition = Vector3.zero;
+        Vector3 effectNormal = Vector3.up;
+        bool effectHit = false;
+
+        // Multiple pellets consume only one shell.
+        for (int i = 0; i < shotgunPelletCount; i++)
+        {
+            Vector2 randomSpread = i == 0
+                ? Vector2.zero
+                : UnityEngine.Random.insideUnitCircle * spread;
+
+            Quaternion pelletRotation =
+                playerCamera.transform.rotation *
+                Quaternion.Euler(
+                    randomSpread.y,
+                    randomSpread.x,
+                    0f
+                );
+
+            Ray pelletRay = new Ray(
+                playerCamera.transform.position,
+                pelletRotation * Vector3.forward
+            );
+
+            ProcessShot(
+                pelletRay,
+                shotgunPelletDamage,
+                shotgunRange,
+                false,
+                out Vector3 hitPosition,
+                out Vector3 hitNormal,
+                out bool hasHit,
+                ref enemyDamaged,
+                ref enemyKilled
+            );
+
+            if (i == 0)
             {
-                TryReload();
+                effectPosition = hitPosition;
+                effectNormal = hitNormal;
+                effectHit = hasHit;
             }
-            else if (weaponShotEffects != null)
-            {
-                weaponShotEffects.PlayEmpty();
-            }
-
-            return;
         }
 
-        if (playerCamera == null)
+        // Play one firing effect per shell.
+        PlayShotEffects(
+            effectPosition,
+            effectNormal,
+            effectHit
+        );
+
+        ProcessHitFeedback(enemyDamaged, enemyKilled);
+        FinishBallisticShot();
+    }
+
+    private void FireLaser()
+    {
+        UpdateLaserEnergy();
+
+        nextFireTime =
+            Time.time + laserFireInterval;
+
+        if (!IsLaserAvailable)
         {
+            GetCurrentShotEffects()?.PlayEmpty();
             return;
         }
 
-        // Consume a round.
-        currentAmmo--;
+        // Start the countdown on the first laser shot.
+        StartLaserTimer();
 
-        nextFireTime = Time.time + fireInterval;
+        bool enemyDamaged = false;
+        bool enemyKilled = false;
+
+        ProcessShot(
+            GetCameraRay(),
+            0f,
+            laserRange,
+            true,
+            out Vector3 hitPosition,
+            out Vector3 hitNormal,
+            out bool hasHit,
+            ref enemyDamaged,
+            ref enemyKilled
+        );
+
+        PlayShotEffects(hitPosition, hitNormal, hasHit);
+        ProcessHitFeedback(enemyDamaged, enemyKilled);
 
         NotifyAmmoChanged();
+    }
 
-        // The camera determines where the shot lands,
-        // even when the visible weapon is off-center.
-        Ray shotRay = new Ray(
+    private Ray GetCameraRay()
+    {
+        return new Ray(
             playerCamera.transform.position,
             playerCamera.transform.forward
         );
+    }
 
-        Vector3 hitPosition =
-            shotRay.GetPoint(fireRange);
+    private void ProcessShot(
+        Ray shotRay,
+        float shotDamage,
+        float shotRange,
+        bool instantKill,
+        out Vector3 hitPosition,
+        out Vector3 hitNormal,
+        out bool hasHit,
+        ref bool enemyDamaged,
+        ref bool enemyKilled)
+    {
+        hitPosition = shotRay.GetPoint(shotRange);
+        hitNormal = Vector3.up;
+        hasHit = false;
 
-        Vector3 hitNormal = Vector3.up;
-
-        bool hasHit = false;
-
-        if (Physics.Raycast(
+        if (!Physics.Raycast(
             shotRay,
             out RaycastHit hit,
-            fireRange,
+            shotRange,
             Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore))
         {
-            hasHit = true;
-
-            hitPosition = hit.point;
-            hitNormal = hit.normal;
-
-            // Preserve the existing enemy damage system.
-            EnemyHealth enemyHealth =
-                hit.collider.GetComponentInParent<EnemyHealth>();
-
-            if (enemyHealth != null && !enemyHealth.IsDead)
-            {
-                // Only provide feedback when the shot reduces health.
-                float healthBeforeHit = enemyHealth.CurrentHealth;
-
-                enemyHealth.TakeDamage(damage);
-
-                if (enemyHealth.CurrentHealth < healthBeforeHit)
-                {
-                    ShowHitmarker(enemyHealth.IsDead);
-                    PlayHitmarkerSound(enemyHealth.IsDead);
-                }
-            }
+            return;
         }
 
-        // Play the gunshot, muzzle flash, tracer,
-        // and optional bullet impact.
-        if (weaponShotEffects != null)
+        hasHit = true;
+        hitPosition = hit.point;
+        hitNormal = hit.normal;
+
+        EnemyHealth enemyHealth =
+            hit.collider.GetComponentInParent<EnemyHealth>();
+
+        if (enemyHealth == null || enemyHealth.IsDead)
         {
-            weaponShotEffects.PlayShot(
+            return;
+        }
+
+        float healthBeforeHit =
+            enemyHealth.CurrentHealth;
+
+        // The laser defeats an enemy in one successful hit.
+        float appliedDamage = instantKill
+            ? Mathf.Max(1f, healthBeforeHit)
+            : shotDamage;
+
+        enemyHealth.TakeDamage(appliedDamage);
+
+        if (enemyHealth.CurrentHealth < healthBeforeHit)
+        {
+            enemyDamaged = true;
+
+            if (enemyHealth.IsDead)
+            {
+                enemyKilled = true;
+            }
+        }
+    }
+
+    private void ProcessHitFeedback(
+        bool enemyDamaged,
+        bool enemyKilled)
+    {
+        if (!enemyDamaged)
+        {
+            return;
+        }
+
+        ShowHitmarker(enemyKilled);
+        PlayHitmarkerSound(enemyKilled);
+    }
+
+    #endregion
+
+    #region Weapon Effects
+
+    private WeaponShotEffects GetCurrentShotEffects()
+    {
+        switch (currentWeapon)
+        {
+            case WeaponType.Shotgun:
+                return shotgunView.shotEffects;
+
+            case WeaponType.LaserGun:
+                return laserView.shotEffects;
+
+            default:
+                return weaponShotEffects;
+        }
+    }
+
+    private void PlayShotEffects(
+        Vector3 hitPosition,
+        Vector3 hitNormal,
+        bool hasHit)
+    {
+        WeaponShotEffects effects =
+            GetCurrentShotEffects();
+
+        if (effects != null)
+        {
+            effects.PlayShot(
                 hitPosition,
                 hitNormal,
                 hasHit
             );
         }
+    }
 
-        // Immediately reload after the last round.
-        if (currentAmmo == 0 && automaticReload)
+    #endregion
+
+    #region Ammunition Management
+
+    private bool ConsumeBallisticRound(
+        WeaponType weapon,
+        float interval)
+    {
+        int index = (int)weapon;
+
+        nextFireTime = Time.time + interval;
+
+        if (weaponAmmo[index] <= 0)
+        {
+            if (automaticReload &&
+                weaponReserve[index] > 0)
+            {
+                TryReload();
+            }
+            else
+            {
+                GetCurrentShotEffects()?.PlayEmpty();
+            }
+
+            return false;
+        }
+
+        weaponAmmo[index]--;
+        NotifyAmmoChanged();
+
+        return true;
+    }
+
+    private void FinishBallisticShot()
+    {
+        if (CurrentAmmo == 0 && automaticReload)
         {
             TryReload();
         }
+    }
 
-        // TODO: Add an FPS firing/recoil animation
-        // once its Animator state is confirmed.
-        // TODO: Support additional weapons.
+    /// <summary>
+    /// Replenishes conventional ammunition.
+    /// Normal ammo pickups never recharge the laser.
+    /// </summary>
+    public void AddReserveAmmo(int amount)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        WeaponType targetWeapon = IsLaserEquipped
+            ? lastBallisticWeapon
+            : currentWeapon;
+
+        if (!HasWeapon(targetWeapon))
+        {
+            return;
+        }
+
+        weaponReserve[(int)targetWeapon] += amount;
+
+        NotifyAmmoChanged();
+
+        if (!IsLaserEquipped &&
+            CurrentAmmo == 0 &&
+            automaticReload)
+        {
+            TryReload();
+        }
+    }
+
+    private void NotifyAmmoChanged()
+    {
+        AmmoChanged?.Invoke(CurrentAmmo, ReserveAmmo);
+    }
+
+    #endregion
+
+    #region Reloading
+
+    private void TryReload()
+    {
+        if (!CanUseWeapons() ||
+            !HasWeapon(currentWeapon) ||
+            IsLaserEquipped ||
+            isReloading ||
+            CurrentAmmo >= MagazineSize ||
+            ReserveAmmo <= 0)
+        {
+            return;
+        }
+
+        StartCoroutine(ReloadRoutine());
+    }
+
+    private IEnumerator ReloadRoutine()
+    {
+        WeaponType reloadingWeapon = currentWeapon;
+        int index = (int)reloadingWeapon;
+
+        int targetMagazineSize =
+            reloadingWeapon == WeaponType.Shotgun
+                ? shotgunMagazineSize
+                : magazineSize;
+
+        float duration =
+            reloadingWeapon == WeaponType.Shotgun
+                ? shotgunReloadDuration
+                : reloadDuration;
+
+        isReloading = true;
+
+        ReloadStateChanged?.Invoke(true);
+        UpdateAnimationStates();
+
+        GetCurrentShotEffects()?.PlayReload();
+
+        yield return new WaitForSeconds(duration);
+
+        if (currentWeapon != reloadingWeapon ||
+            (playerHealth != null && playerHealth.IsDead) ||
+            (waveSpawner != null && waveSpawner.IsVictory))
+        {
+            isReloading = false;
+
+            ReloadStateChanged?.Invoke(false);
+            UpdateAnimationStates();
+
+            yield break;
+        }
+
+        int ammoNeeded =
+            targetMagazineSize - weaponAmmo[index];
+
+        int ammoToLoad = Mathf.Min(
+            ammoNeeded,
+            weaponReserve[index]
+        );
+
+        weaponAmmo[index] += ammoToLoad;
+        weaponReserve[index] -= ammoToLoad;
+
+        isReloading = false;
+
+        NotifyAmmoChanged();
+        ReloadStateChanged?.Invoke(false);
+        UpdateAnimationStates();
+    }
+
+    #endregion
+
+    #region Weapon Aiming
+
+    private Transform GetAimTransform(WeaponType weapon)
+    {
+        switch (weapon)
+        {
+            case WeaponType.Shotgun:
+                return shotgunView.aimTransform != null
+                    ? shotgunView.aimTransform
+                    : shotgunView.weaponRoot != null
+                        ? shotgunView.weaponRoot.transform
+                        : null;
+
+            case WeaponType.LaserGun:
+                return laserView.aimTransform != null
+                    ? laserView.aimTransform
+                    : laserView.weaponRoot != null
+                        ? laserView.weaponRoot.transform
+                        : null;
+
+            default:
+                return fpsWeaponTransform;
+        }
+    }
+
+    private void CacheHipFirePose(WeaponType weapon)
+    {
+        Transform weaponTransform =
+            GetAimTransform(weapon);
+
+        if (weaponTransform == null)
+        {
+            return;
+        }
+
+        int index = (int)weapon;
+
+        hipFirePositions[index] =
+            weaponTransform.localPosition;
+
+        hipFireRotations[index] =
+            weaponTransform.localRotation;
+    }
+
+    private void ResetWeaponPose(WeaponType weapon)
+    {
+        Transform weaponTransform =
+            GetAimTransform(weapon);
+
+        if (weaponTransform == null)
+        {
+            return;
+        }
+
+        int index = (int)weapon;
+
+        weaponTransform.localPosition =
+            hipFirePositions[index];
+
+        weaponTransform.localRotation =
+            hipFireRotations[index];
+    }
+
+    private void SetAiming(bool aiming)
+    {
+        if (isAiming == aiming)
+        {
+            return;
+        }
+
+        isAiming = aiming;
+        UpdateAnimationStates();
+    }
+
+    private void UpdateAimPosition()
+    {
+        Transform weaponTransform =
+            GetAimTransform(currentWeapon);
+
+        if (weaponTransform == null)
+        {
+            return;
+        }
+
+        int index = (int)currentWeapon;
+
+        Vector3 selectedAimPosition = aimPosition;
+        Vector3 selectedAimRotation = aimRotation;
+
+        switch (currentWeapon)
+        {
+            case WeaponType.Shotgun:
+                selectedAimPosition =
+                    shotgunView.aimPosition;
+
+                selectedAimRotation =
+                    shotgunView.aimRotation;
+                break;
+
+            case WeaponType.LaserGun:
+                selectedAimPosition =
+                    laserView.aimPosition;
+
+                selectedAimRotation =
+                    laserView.aimRotation;
+                break;
+        }
+
+        Vector3 targetPosition = isAiming
+            ? selectedAimPosition
+            : hipFirePositions[index];
+
+        Quaternion targetRotation = isAiming
+            ? Quaternion.Euler(selectedAimRotation)
+            : hipFireRotations[index];
+
+        float transition = Mathf.Clamp01(
+            aimTransitionSpeed * Time.deltaTime
+        );
+
+        weaponTransform.localPosition = Vector3.Lerp(
+            weaponTransform.localPosition,
+            targetPosition,
+            transition
+        );
+
+        weaponTransform.localRotation = Quaternion.Slerp(
+            weaponTransform.localRotation,
+            targetRotation,
+            transition
+        );
+    }
+
+    #endregion
+
+    #region Animation Management
+
+    private Animator GetCurrentFPSAnimator()
+    {
+        switch (currentWeapon)
+        {
+            case WeaponType.Shotgun:
+                return shotgunView.animator;
+
+            case WeaponType.LaserGun:
+                return laserView.animator;
+
+            default:
+                return fpsAnimator;
+        }
+    }
+
+    private void UpdateAnimationStates()
+    {
+        SetAnimatorBool(
+            soldierAnimator,
+            "Reloading",
+            isReloading
+        );
+
+        SetAnimatorBool(
+            soldierAnimator,
+            "Aiming",
+            isAiming
+        );
+
+        Animator activeAnimator =
+            GetCurrentFPSAnimator();
+
+        SetAnimatorBool(
+            activeAnimator,
+            "reloading",
+            isReloading
+        );
+
+        SetAnimatorBool(
+            activeAnimator,
+            "aiming",
+            isAiming && !isReloading
+        );
+    }
+
+    private void SetAnimatorBool(
+        Animator animator,
+        string parameterName,
+        bool value)
+    {
+        if (animator == null ||
+            animator.runtimeAnimatorController == null ||
+            !animator.isActiveAndEnabled)
+        {
+            return;
+        }
+
+        foreach (AnimatorControllerParameter parameter
+                 in animator.parameters)
+        {
+            if (parameter.name == parameterName &&
+                parameter.type ==
+                AnimatorControllerParameterType.Bool)
+            {
+                animator.SetBool(parameterName, value);
+                return;
+            }
+        }
     }
 
     #endregion
 
     #region Hitmarker Feedback
 
-    /// <summary>
-    /// Caches the UI graphics and prevents the marker
-    /// from intercepting UI input.
-    /// </summary>
     private void InitializeHitmarker()
     {
         if (hitmarkerGroup == null)
@@ -394,13 +1336,10 @@ public class WeaponController : MonoBehaviour
         HideHitmarker();
     }
 
-    /// <summary>
-    /// Displays a normal or lethal hit marker.
-    /// Each confirmed hit restarts the display timer.
-    /// </summary>
     private void ShowHitmarker(bool enemyKilled)
     {
-        if (hitmarkerGroup == null || hitmarkerGraphics == null)
+        if (hitmarkerGroup == null ||
+            hitmarkerGraphics == null)
         {
             return;
         }
@@ -421,9 +1360,6 @@ public class WeaponController : MonoBehaviour
         hitmarkerTimeRemaining = hitmarkerDuration;
     }
 
-    /// <summary>
-    /// Counts down the marker duration during gameplay.
-    /// </summary>
     private void UpdateHitmarker()
     {
         if (hitmarkerTimeRemaining <= 0f)
@@ -439,9 +1375,6 @@ public class WeaponController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Hides the marker and resets its timer.
-    /// </summary>
     private void HideHitmarker()
     {
         hitmarkerTimeRemaining = 0f;
@@ -452,23 +1385,13 @@ public class WeaponController : MonoBehaviour
         }
     }
 
-    #endregion
-
-    #region Hitmarker Audio
-
-    /// <summary>
-    /// Plays the appropriate confirmation sound
-    /// when an enemy receives confirmed damage.
-    /// </summary>
     private void PlayHitmarkerSound(bool enemyKilled)
     {
-        // Skip playback if no AudioSource is assigned.
         if (hitmarkerAudioSource == null)
         {
             return;
         }
 
-        // Use the kill confirmation sound for lethal hits.
         if (enemyKilled && killHitmarkerSound != null)
         {
             hitmarkerAudioSource.PlayOneShot(
@@ -479,8 +1402,6 @@ public class WeaponController : MonoBehaviour
             return;
         }
 
-        // Play the regular hit sound for non-lethal hits
-        // or when no separate kill sound is assigned.
         if (hitmarkerSound != null)
         {
             hitmarkerAudioSource.PlayOneShot(
@@ -492,249 +1413,62 @@ public class WeaponController : MonoBehaviour
 
     #endregion
 
-    #region Weapon Aiming
-
-    /// <summary>
-    /// Updates the held aiming state.
-    /// </summary>
-    private void SetAiming(bool aiming)
-    {
-        if (isAiming == aiming)
-        {
-            return;
-        }
-
-        isAiming = aiming;
-
-        UpdateAnimationStates();
-    }
-
-    /// <summary>
-    /// Moves the visible rifle between the saved
-    /// hip-fire position and the ADS position.
-    /// </summary>
-    private void UpdateAimPosition()
-    {
-        if (fpsWeaponTransform == null)
-        {
-            return;
-        }
-
-        Vector3 targetPosition = isAiming
-            ? aimPosition
-            : hipFirePosition;
-
-        Quaternion targetRotation = isAiming
-            ? Quaternion.Euler(aimRotation)
-            : hipFireRotation;
-
-        float transition = Mathf.Clamp01(
-            aimTransitionSpeed * Time.deltaTime
-        );
-
-        fpsWeaponTransform.localPosition = Vector3.Lerp(
-            fpsWeaponTransform.localPosition,
-            targetPosition,
-            transition
-        );
-
-        fpsWeaponTransform.localRotation =
-            Quaternion.Slerp(
-                fpsWeaponTransform.localRotation,
-                targetRotation,
-                transition
-            );
-    }
-
-    #endregion
-
-    #region Reloading
-
-    /// <summary>
-    /// Starts reloading when the magazine needs ammo.
-    /// </summary>
-    private void TryReload()
-    {
-        if (isReloading ||
-            currentAmmo >= magazineSize ||
-            reserveAmmo <= 0)
-        {
-            return;
-        }
-
-        StartCoroutine(ReloadRoutine());
-    }
-
-    /// <summary>
-    /// Plays the reload animation and sound,
-    /// then transfers reserve ammunition.
-    /// </summary>
-    private IEnumerator ReloadRoutine()
-    {
-        isReloading = true;
-
-        ReloadStateChanged?.Invoke(true);
-
-        UpdateAnimationStates();
-
-        // Play the existing reload sound.
-        if (weaponShotEffects != null)
-        {
-            weaponShotEffects.PlayReload();
-        }
-
-        yield return new WaitForSeconds(reloadDuration);
-
-        int ammoNeeded = magazineSize - currentAmmo;
-
-        int ammoToLoad = Mathf.Min(
-            ammoNeeded,
-            reserveAmmo
-        );
-
-        currentAmmo += ammoToLoad;
-        reserveAmmo -= ammoToLoad;
-
-        isReloading = false;
-
-        NotifyAmmoChanged();
-
-        ReloadStateChanged?.Invoke(false);
-
-        UpdateAnimationStates();
-
-        // TODO: Add a magazine animation event.
-    }
-
-    #endregion
-
-    #region Animation Management
-
-    /// <summary>
-    /// Updates the PolygonR and Easy FPS Animators.
-    /// </summary>
-    private void UpdateAnimationStates()
-    {
-        // Preserve the original soldier parameters.
-        if (soldierAnimator != null)
-        {
-            soldierAnimator.SetBool(
-                "Reloading",
-                isReloading
-            );
-
-            soldierAnimator.SetBool(
-                "Aiming",
-                isAiming
-            );
-        }
-
-        // Use the lowercase Easy FPS parameters.
-        if (fpsAnimator != null)
-        {
-            if (hasFpsReloadParameter)
-            {
-                fpsAnimator.SetBool(
-                    "reloading",
-                    isReloading
-                );
-            }
-
-            if (hasFpsAimParameter)
-            {
-                fpsAnimator.SetBool(
-                    "aiming",
-                    isAiming && !isReloading
-                );
-            }
-        }
-    }
-
-    /// <summary>
-    /// Checks whether an Animator contains
-    /// a specified Bool parameter.
-    /// </summary>
-    private bool HasBoolParameter(
-        Animator animator,
-        string parameterName)
-    {
-        foreach (AnimatorControllerParameter parameter
-                 in animator.parameters)
-        {
-            if (parameter.name == parameterName &&
-                parameter.type ==
-                AnimatorControllerParameterType.Bool)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    #endregion
-
-    #region Ammunition Management
-
-    /// <summary>
-    /// Adds ammunition to the reserve from pickups.
-    /// </summary>
-    public void AddReserveAmmo(int amount)
-    {
-        if (amount <= 0)
-        {
-            return;
-        }
-
-        reserveAmmo += amount;
-
-        NotifyAmmoChanged();
-
-        if (currentAmmo == 0 && automaticReload)
-        {
-            TryReload();
-        }
-    }
-
-    private void NotifyAmmoChanged()
-    {
-        AmmoChanged?.Invoke(currentAmmo, reserveAmmo);
-    }
-
-    #endregion
-
     #region Input Callbacks
 
-    /// <summary>
-    /// Handles mouse and controller attack input.
-    /// </summary>
     public void OnAttack(InputValue value)
     {
         isFiringHeld = value.isPressed;
 
-        if (isFiringHeld && Time.timeScale > 0f)
+        if (!isFiringHeld)
+        {
+            waitForAttackRelease = false;
+            return;
+        }
+
+        if (CanUseWeapons())
         {
             Fire();
         }
     }
 
-    /// <summary>
-    /// Handles manual reload input.
-    /// </summary>
     public void OnReload(InputValue value)
     {
-        if (value.isPressed && Time.timeScale > 0f)
+        if (value.isPressed && CanUseWeapons())
         {
             TryReload();
         }
     }
 
-    /// <summary>
-    /// Handles mouse and controller aiming input.
-    /// </summary>
     public void OnAim(InputValue value)
     {
-        SetAiming(value.isPressed);
+        if (CanUseWeapons())
+        {
+            SetAiming(value.isPressed);
+        }
+    }
+
+    public void OnWeapon1(InputValue value)
+    {
+        if (value.isPressed)
+        {
+            EquipWeapon(WeaponType.AssaultRifle);
+        }
+    }
+
+    public void OnWeapon2(InputValue value)
+    {
+        if (value.isPressed)
+        {
+            EquipWeapon(WeaponType.Shotgun);
+        }
+    }
+
+    public void OnWeapon3(InputValue value)
+    {
+        if (value.isPressed)
+        {
+            EquipWeapon(WeaponType.LaserGun);
+        }
     }
 
     #endregion

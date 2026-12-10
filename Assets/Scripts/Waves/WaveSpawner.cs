@@ -1,4 +1,3 @@
-
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -76,6 +75,16 @@ public class WaveSpawner : MonoBehaviour
     public int TotalWaves => totalWaves;
     public int EnemiesRemaining => enemiesRemaining;
     public bool IsVictory => currentState == WaveState.Victory;
+
+    // Allows pickups to wait until all enemies have spawned.
+    public bool IsWaveFighting =>
+        currentState == WaveState.Fighting;
+
+    // Allows other gameplay systems to access existing
+    // enemy spawn locations and living enemies.
+    public IReadOnlyList<Transform> SpawnPoints => spawnPoints;
+
+    public IReadOnlyList<EnemyHealth> ActiveEnemies => activeEnemies;
 
     #endregion
 
@@ -217,6 +226,8 @@ public class WaveSpawner : MonoBehaviour
                 }
             }
 
+            // PickupSpawner can now generate pickups using
+            // the current positions of all living enemies.
             currentState = WaveState.Fighting;
 
             // Wait until the entire wave is defeated.
