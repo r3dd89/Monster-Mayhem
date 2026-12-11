@@ -1,6 +1,8 @@
+
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 /// <summary>
 /// Manages the Monster Mayhem main menu.
@@ -18,6 +20,8 @@ public class MainMenuUI : MonoBehaviour
     [Header("Menu Buttons")]
     [SerializeField] private Button startButton;
     [SerializeField] private Button quitButton;
+    [SerializeField] private Button howToPlayButton;
+    [SerializeField] private Button howToPlayBackButton;
 
     [Space(10)]
     [Header("Menu Panels")]
@@ -25,6 +29,7 @@ public class MainMenuUI : MonoBehaviour
     [SerializeField] private GameObject optionsPanel;
     [SerializeField] private GameObject controlsPanel;
     [SerializeField] private GameObject creditsPanel;
+    [SerializeField] private GameObject howToPlayPanel;
 
     #endregion
 
@@ -78,7 +83,18 @@ public class MainMenuUI : MonoBehaviour
     /// </summary>
     public void ShowMainMenu()
     {
+        // Check if the player is returning from How to Play.
+        bool returningFromHowToPlay =
+            howToPlayPanel != null &&
+            howToPlayPanel.activeInHierarchy;
+
         ShowPanel(mainMenuPanel);
+
+        // Restore controller selection when returning.
+        if (returningFromHowToPlay)
+        {
+            SelectMenuButton(howToPlayButton);
+        }
     }
 
     /// <summary>
@@ -103,6 +119,17 @@ public class MainMenuUI : MonoBehaviour
     public void ShowCredits()
     {
         ShowPanel(creditsPanel);
+    }
+
+    /// <summary>
+    /// Displays the How to Play panel.
+    /// </summary>
+    public void ShowHowToPlay()
+    {
+        ShowPanel(howToPlayPanel);
+
+        // Select the Back button for controller navigation.
+        SelectMenuButton(howToPlayBackButton);
     }
 
     /// <summary>
@@ -136,6 +163,11 @@ public class MainMenuUI : MonoBehaviour
             creditsPanel,
             creditsPanel == selectedPanel
         );
+
+        SetPanelActive(
+            howToPlayPanel,
+            howToPlayPanel == selectedPanel
+        );
     }
 
     /// <summary>
@@ -150,6 +182,27 @@ public class MainMenuUI : MonoBehaviour
         {
             panel.SetActive(isActive);
         }
+    }
+
+    /// <summary>
+    /// Selects a menu button for keyboard and
+    /// controller navigation.
+    /// </summary>
+    private void SelectMenuButton(Button button)
+    {
+        if (button == null ||
+            EventSystem.current == null ||
+            !button.gameObject.activeInHierarchy ||
+            !button.IsInteractable())
+        {
+            return;
+        }
+
+        EventSystem.current.SetSelectedGameObject(null);
+
+        EventSystem.current.SetSelectedGameObject(
+            button.gameObject
+        );
     }
 
     #endregion
