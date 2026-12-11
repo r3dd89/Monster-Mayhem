@@ -185,9 +185,6 @@ public class WeaponController : MonoBehaviour
     private WeaponType currentWeapon =
         WeaponType.AssaultRifle;
 
-    private WeaponType lastBallisticWeapon =
-        WeaponType.AssaultRifle;
-
     private readonly int[] weaponAmmo = new int[2];
     private readonly int[] weaponReserve = new int[2];
 
@@ -322,7 +319,7 @@ public class WeaponController : MonoBehaviour
             playerHealth = GetComponent<PlayerHealth>();
         }
 
-        // Start with the existing assault rifle only.
+        // Start with the assault rifle only.
         ownsAssaultRifle = true;
         ownsShotgun = false;
         ownsLaserGun = false;
@@ -381,6 +378,10 @@ public class WeaponController : MonoBehaviour
         {
             SetAiming(aimAction.IsPressed());
         }
+
+        // Automatically reload an empty equipped weapon,
+        // even when the player is not holding the fire button.
+        CheckAutomaticReload();
 
         if (isFiringHeld &&
             !isReloading &&
@@ -539,11 +540,6 @@ public class WeaponController : MonoBehaviour
 
         currentWeapon = weapon;
 
-        if (!IsLaserEquipped)
-        {
-            lastBallisticWeapon = currentWeapon;
-        }
-
         nextFireTime = Mathf.Max(
             nextFireTime,
             Time.time + weaponSwitchDelay
@@ -561,6 +557,9 @@ public class WeaponController : MonoBehaviour
 
         WeaponChanged?.Invoke(CurrentWeaponName);
         NotifyAmmoChanged();
+
+        // Reload immediately when switching to an empty weapon.
+        CheckAutomaticReload();
     }
 
     private bool CanEquipWeapon(WeaponType weapon)
@@ -973,7 +972,7 @@ public class WeaponController : MonoBehaviour
             if (automaticReload &&
                 weaponReserve[index] > 0)
             {
-                TryReload();
+                CheckAutomaticReload();
             }
             else
             {
@@ -991,42 +990,47 @@ public class WeaponController : MonoBehaviour
 
     private void FinishBallisticShot()
     {
-        if (CurrentAmmo == 0 && automaticReload)
-        {
-            TryReload();
-        }
+        // Begin reloading immediately after the last round.
+        CheckAutomaticReload();
     }
 
     /// <summary>
-    /// Replenishes conventional ammunition.
-    /// Normal ammo pickups never recharge the laser.
+    /// Replenishes ammunition for all owned conventional
+    /// weapons regardless of which weapon is equipped.
+    /// Normal ammunition does not recharge the laser.
     /// </summary>
     public void AddReserveAmmo(int amount)
     {
-        if (amount <= 0)
+        if (amount <= 0 || !CanUseWeapons())
         {
             return;
         }
 
-        WeaponType targetWeapon = IsLaserEquipped
-            ? lastBallisticWeapon
-            : currentWeapon;
-
-        if (!HasWeapon(targetWeapon))
+        // Add the full pickup amount to the assault rifle.
+        if (ownsAssaultRifle)
         {
-            return;
+            weaponReserve[(int)WeaponType.AssaultRifle]
+                += amount;
         }
 
-        weaponReserve[(int)targetWeapon] += amount;
+        // Add half the pickup amount to the shotgun.
+        // A pickup containing 24 rounds provides 12 shells.
+        if (ownsShotgun)
+        {
+            int shotgunAmmoAmount = Mathf.Max(
+                1,
+                Mathf.CeilToInt(amount * 0.5f)
+            );
 
+            weaponReserve[(int)WeaponType.Shotgun]
+                += shotgunAmmoAmount;
+        }
+
+        // Update the currently equipped weapon's HUD.
         NotifyAmmoChanged();
 
-        if (!IsLaserEquipped &&
-            CurrentAmmo == 0 &&
-            automaticReload)
-        {
-            TryReload();
-        }
+        // Reload an empty equipped weapon after collection.
+        CheckAutomaticReload();
     }
 
     private void NotifyAmmoChanged()
@@ -1037,6 +1041,26 @@ public class WeaponController : MonoBehaviour
     #endregion
 
     #region Reloading
+
+    /// <summary>
+    /// Automatically reloads the equipped conventional
+    /// weapon when its magazine is empty and reserve
+    /// ammunition is available.
+    /// </summary>
+    private void CheckAutomaticReload()
+    {
+        if (!automaticReload ||
+            !CanUseWeapons() ||
+            IsLaserEquipped ||
+            isReloading ||
+            CurrentAmmo > 0 ||
+            ReserveAmmo <= 0)
+        {
+            return;
+        }
+
+        TryReload();
+    }
 
     private void TryReload()
     {
@@ -1077,6 +1101,8 @@ public class WeaponController : MonoBehaviour
 
         yield return new WaitForSeconds(duration);
 
+        // Cancel the reload if the weapon changed
+        // or the game has ended.
         if (currentWeapon != reloadingWeapon ||
             (playerHealth != null && playerHealth.IsDead) ||
             (waveSpawner != null && waveSpawner.IsVictory))
@@ -1097,6 +1123,7 @@ public class WeaponController : MonoBehaviour
             weaponReserve[index]
         );
 
+        // Transfer ammunition from reserve to magazine.
         weaponAmmo[index] += ammoToLoad;
         weaponReserve[index] -= ammoToLoad;
 
@@ -1105,6 +1132,9 @@ public class WeaponController : MonoBehaviour
         NotifyAmmoChanged();
         ReloadStateChanged?.Invoke(false);
         UpdateAnimationStates();
+
+        // The Update method resumes firing if the
+        // player continues holding the attack button.
     }
 
     #endregion

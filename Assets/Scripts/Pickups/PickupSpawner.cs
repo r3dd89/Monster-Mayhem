@@ -3,13 +3,12 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// Spawns health and ammunition pickups at random,
-/// reachable NavMesh locations during eligible waves.
+/// Spawns health, ammunition, and armor across the accessible
+/// NavMesh using area-weighted triangle sampling.
 ///
-/// Avoids the player's current position, living enemies,
-/// enemy spawn points, and existing pickups.
-///
-/// Uncollected pickups remain available between waves.
+/// Maintains independent pickup limits and timers.
+/// Provides additional ammunition between completed waves.
+/// Prefers open areas while maintaining random spawn locations.
 /// </summary>
 public class PickupSpawner : MonoBehaviour
 {
@@ -22,68 +21,193 @@ public class PickupSpawner : MonoBehaviour
     [Header("Pickup Prefabs")]
     [SerializeField] private GameObject healthPickupPrefab;
     [SerializeField] private GameObject ammoPickupPrefab;
+    [SerializeField] private GameObject armorPickupPrefab;
 
     [Header("Spawn Settings")]
-    [SerializeField, Min(0)] private int healthPickupsPerWave = 1;
-    [SerializeField, Min(0)] private int ammoPickupsPerWave = 1;
-    [SerializeField, Min(1)] private int maxActivePickups = 4;
+    [SerializeField, Min(0)]
+    private int healthPickupsPerWave = 3;
+
+    [SerializeField, Min(0)]
+    private int ammoPickupsPerWave = 2;
+
+    [SerializeField, Min(0)]
+    private int armorPickupsPerWave = 1;
+
+    [SerializeField, Min(1)]
+    private int maxActivePickups = 6;
+
+    [Header("Between Wave Ammunition")]
+    [SerializeField]
+    private bool enableBetweenWaveAmmo = true;
+
+    [SerializeField, Min(0)]
+    private int startingBonusAmmo = 2;
+
+    [SerializeField, Min(0)]
+    private int additionalBonusAmmoPerWave = 1;
+
+    [SerializeField, Min(1)]
+    private int maxActiveBonusAmmo = 5;
+
+    [SerializeField, Min(0.1f)]
+    private float bonusAmmoSpawnInterval = 0.5f;
 
     [Header("Spawn Timing")]
-    [Tooltip("The first wave that allows health pickups to spawn.")]
-    [SerializeField, Min(1)] private int healthStartingWave = 2;
+    [SerializeField, Min(1)]
+    private int healthStartingWave = 1;
 
-    [Tooltip("The first wave that allows ammunition pickups to spawn.")]
-    [SerializeField, Min(1)] private int ammoStartingWave = 2;
+    [SerializeField, Min(1)]
+    private int ammoStartingWave = 1;
+
+    [SerializeField, Min(1)]
+    private int armorStartingWave = 3;
+
+    [SerializeField, Min(1f)]
+    private float respawnInterval = 15f;
+
+    [SerializeField, Min(1f)]
+    private float ammoRespawnInterval = 12f;
+
+    [SerializeField, Min(1f)]
+    private float armorRespawnInterval = 20f;
+
+    [SerializeField, Min(0.5f)]
+    private float failedSpawnRetryInterval = 2f;
 
     [Header("Random Spawn Area")]
-    [Tooltip("Maximum search distance from the player's current position.")]
-    [SerializeField, Min(1f)] private float spawnRadius = 20f;
+    [Tooltip("Leave empty to use the entire eligible NavMesh.")]
+    [SerializeField]
+    private Transform spawnAreaCenter;
 
-    [Tooltip("Maximum distance used to locate a nearby NavMesh surface.")]
-    [SerializeField, Min(0.1f)] private float navMeshSampleDistance = 2f;
+    [Tooltip("Only used when a Spawn Area Center is assigned.")]
+    [SerializeField, Min(1f)]
+    private float spawnRadius = 35f;
 
-    [Tooltip("Maximum attempts to locate a valid pickup position.")]
-    [SerializeField, Min(1)] private int maxSpawnAttempts = 100;
+    [SerializeField, Min(0.1f)]
+    private float navMeshSampleDistance = 2f;
 
-    [Tooltip("Height above the walkable surface.")]
-    [SerializeField, Min(0f)] private float spawnHeightOffset = 0.25f;
+    [SerializeField, Min(1)]
+    private int maxSpawnAttempts = 250;
 
-    [Tooltip("Use a player-accessible NavMesh area, not enemy-only areas.")]
-    [SerializeField] private string allowedNavMeshArea = "Walkable";
+    [SerializeField, Min(0f)]
+    private float spawnHeightOffset = 0.25f;
+
+    [SerializeField]
+    private string allowedNavMeshArea = "Walkable";
+
+    [Header("Open Area Preference")]
+    [Tooltip("Chance of preferring wider open spaces.")]
+    [SerializeField, Range(0f, 1f)]
+    private float openAreaSpawnChance = 0.7f;
+
+    [Tooltip("Preferred distance from NavMesh boundaries.")]
+    [SerializeField, Min(0f)]
+    private float preferredOpenAreaDistance = 1.5f;
 
     [Header("Minimum Spawn Distances")]
-    [Tooltip("Minimum distance from the player's current position.")]
-    [SerializeField, Min(0f)] private float minPlayerDistance = 3f;
+    [SerializeField, Min(0f)]
+    private float minPlayerDistance = 3f;
 
-    [Tooltip("Minimum distance from living enemies.")]
-    [SerializeField, Min(0f)] private float minEnemyDistance = 2.5f;
+    [SerializeField, Min(0f)]
+    private float minEnemyDistance = 2f;
 
-    [Tooltip("Minimum distance from existing enemy spawn points.")]
-    [SerializeField, Min(0f)] private float minEnemySpawnDistance = 3f;
+    [SerializeField, Min(0f)]
+    private float minEnemySpawnDistance = 3f;
 
-    [Tooltip("Minimum distance between active pickups.")]
-    [SerializeField, Min(0f)] private float minPickupDistance = 2f;
+    [SerializeField, Min(0f)]
+    private float minPickupDistance = 1.5f;
 
     [Header("Player Starting Location")]
-    [Tooltip("Optional existing player spawn marker. No new marker is required.")]
-    [SerializeField] private Transform playerSpawnPoint;
+    [SerializeField]
+    private Transform playerSpawnPoint;
 
-    [Tooltip("Minimum distance from the player's original starting location.")]
-    [SerializeField, Min(0f)] private float minPlayerSpawnDistance = 2f;
+    [SerializeField, Min(0f)]
+    private float minPlayerSpawnDistance = 2f;
+
+    [Header("Spawn Variety Settings")]
+    [SerializeField, Min(1)]
+    private int recentSpawnHistorySize = 8;
+
+    [SerializeField, Min(1)]
+    private int candidateLocations = 20;
+
+    [Header("Floor Validation Settings")]
+    [SerializeField]
+    private LayerMask environmentLayers = ~0;
+
+    [SerializeField, Min(0.1f)]
+    private float maxFloorHeightDifference = 0.75f;
+
+    [SerializeField, Min(0.01f)]
+    private float floorSurfaceTolerance = 0.2f;
+
+    [SerializeField, Range(0f, 1f)]
+    private float minimumFloorNormal = 0.9f;
+
+    [Header("Wall and Obstacle Clearance")]
+    [SerializeField, Min(0.1f)]
+    private float obstacleClearanceRadius = 0.4f;
+
+    [SerializeField, Min(0.1f)]
+    private float obstacleCheckHeight = 1f;
+
+    [SerializeField, Min(0f)]
+    private float minNavMeshEdgeDistance = 0.25f;
+
+    [Header("Pickup Inventory - Runtime Status")]
+    [SerializeField] private int activeHealthCount;
+    [SerializeField] private int activeAmmoCount;
+    [SerializeField] private int activeArmorCount;
+    [SerializeField] private int totalActivePickups;
+
+    [Header("Bonus Ammunition - Runtime Status")]
+    [SerializeField] private int activeBonusAmmoCount;
+    [SerializeField] private int pendingBonusAmmo;
+    [SerializeField] private int lastRewardedWave;
+
+    [Header("Navigation - Runtime Status")]
+    [SerializeField] private int eligibleTriangleCount;
+    [SerializeField] private int lastValidCandidateCount;
+    [SerializeField] private int lastPathRejectionCount;
 
     #endregion
 
     #region Private Fields
 
-    private int lastProcessedWave;
+    private float nextHealthSpawnTime;
+    private float nextAmmoSpawnTime;
+    private float nextArmorSpawnTime;
+    private float nextBonusAmmoSpawnTime;
 
     private NavMeshPath pickupPath;
 
     private Vector3 initialPlayerPosition;
     private bool hasInitialPlayerPosition;
 
-    private readonly List<GameObject> activePickups =
+    private NavMeshTriangulation navMesh;
+
+    private float totalTriangleArea;
+
+    private readonly List<int> triangleIndices =
+        new List<int>();
+
+    private readonly List<float> cumulativeAreas =
+        new List<float>();
+
+    private readonly List<GameObject> activeHealthPickups =
         new List<GameObject>();
+
+    private readonly List<GameObject> activeAmmoPickups =
+        new List<GameObject>();
+
+    private readonly List<GameObject> activeArmorPickups =
+        new List<GameObject>();
+
+    private readonly List<GameObject> activeBonusAmmoPickups =
+        new List<GameObject>();
+
+    private readonly List<Vector3> recentSpawnPositions =
+        new List<Vector3>();
 
     #endregion
 
@@ -91,158 +215,595 @@ public class PickupSpawner : MonoBehaviour
 
     private void Awake()
     {
-        // Create a reusable path for validating pickup locations.
         pickupPath = new NavMeshPath();
 
-        // Remember the player's original starting location.
-        // A dedicated spawn point GameObject is not required.
-        if (playerSpawnPoint != null || playerHealth != null)
+        lastRewardedWave = 0;
+        pendingBonusAmmo = 0;
+
+        // Remember the original player spawn position.
+        if (playerSpawnPoint != null ||
+            playerHealth != null)
         {
-            initialPlayerPosition = playerSpawnPoint != null
-                ? playerSpawnPoint.position
-                : playerHealth.transform.position;
+            initialPlayerPosition =
+                playerSpawnPoint != null
+                    ? playerSpawnPoint.position
+                    : playerHealth.transform.position;
 
             hasInitialPlayerPosition = true;
         }
+
+        UpdateRuntimeStatus();
     }
 
     private void LateUpdate()
     {
-        // Stop if required gameplay references are missing.
-        if (waveSpawner == null || playerHealth == null)
+        if (waveSpawner == null ||
+            playerHealth == null ||
+            Time.timeScale <= 0f)
         {
             return;
         }
 
-        // Remove collected, destroyed, or disabled pickups.
-        RefreshActivePickups();
+        RemoveCollectedPickups();
+        UpdateRuntimeStatus();
 
-        // Prevent pickups from spawning before the arena door
-        // activates WaveSpawner or after defeat or victory.
+        // Stop spawning after death or victory.
         if (!waveSpawner.isActiveAndEnabled ||
             playerHealth.IsDead ||
             waveSpawner.IsVictory)
         {
+            pendingBonusAmmo = 0;
             return;
         }
 
         int currentWave = waveSpawner.CurrentWave;
 
-        // Reset tracking if the wave sequence has reset.
         if (currentWave <= 0)
         {
-            lastProcessedWave = 0;
             return;
         }
 
-        if (currentWave < lastProcessedWave)
+        // Generate additional ammunition during
+        // the recovery period between waves.
+        if (waveSpawner.IsBetweenWaves)
         {
-            lastProcessedWave = 0;
+            HandleBetweenWaveAmmo();
+            UpdateRuntimeStatus();
+            return;
         }
 
-        // Wait until all enemies for the current wave have spawned.
-        // This allows their current positions to be checked.
-        if (!waveSpawner.IsWaveFighting ||
-            currentWave == lastProcessedWave)
+        // Unused rewards expire when the break ends.
+        // Previously spawned pickups remain available.
+        pendingBonusAmmo = 0;
+
+        // Regular pickups begin after enemy spawning.
+        if (!waveSpawner.IsWaveFighting)
         {
             return;
         }
 
-        // Record the wave before spawning to prevent duplicates.
-        lastProcessedWave = currentWave;
+        GetPickupTargets(
+            currentWave,
+            out int healthTarget,
+            out int ammoTarget,
+            out int armorTarget
+        );
 
-        SpawnWavePickups(currentWave);
+        // Preserve armor and ammunition priority.
+        ReplenishArmor(currentWave, armorTarget);
+        ReplenishAmmo(currentWave, ammoTarget);
+        ReplenishHealth(currentWave, healthTarget);
+
+        UpdateRuntimeStatus();
+    }
+
+    #endregion
+
+    #region Pickup Management
+
+    private int RegularPickupCount =>
+        activeHealthPickups.Count +
+        activeAmmoPickups.Count +
+        activeArmorPickups.Count;
+
+    private int ActivePickupCount =>
+        RegularPickupCount +
+        activeBonusAmmoPickups.Count;
+
+    private void RemoveCollectedPickups()
+    {
+        activeHealthPickups.RemoveAll(
+            pickup => pickup == null ||
+            !pickup.activeInHierarchy
+        );
+
+        activeAmmoPickups.RemoveAll(
+            pickup => pickup == null ||
+            !pickup.activeInHierarchy
+        );
+
+        activeArmorPickups.RemoveAll(
+            pickup => pickup == null ||
+            !pickup.activeInHierarchy
+        );
+
+        activeBonusAmmoPickups.RemoveAll(
+            pickup => pickup == null ||
+            !pickup.activeInHierarchy
+        );
+    }
+
+    private void UpdateRuntimeStatus()
+    {
+        activeHealthCount = activeHealthPickups.Count;
+
+        activeAmmoCount =
+            activeAmmoPickups.Count +
+            activeBonusAmmoPickups.Count;
+
+        activeArmorCount = activeArmorPickups.Count;
+
+        activeBonusAmmoCount =
+            activeBonusAmmoPickups.Count;
+
+        totalActivePickups = ActivePickupCount;
+    }
+
+    /// <summary>
+    /// Calculates independent regular pickup targets.
+    /// Bonus ammunition uses separate capacity.
+    /// </summary>
+    private void GetPickupTargets(
+        int currentWave,
+        out int healthTarget,
+        out int ammoTarget,
+        out int armorTarget)
+    {
+        healthTarget = 0;
+        ammoTarget = 0;
+        armorTarget = 0;
+
+        int remainingSlots = maxActivePickups;
+
+        // Reserve armor capacity before its starting wave.
+        int reservedArmorSlots = 0;
+
+        if (armorPickupPrefab != null &&
+            armorPickupsPerWave > 0)
+        {
+            reservedArmorSlots = Mathf.Min(
+                armorPickupsPerWave,
+                remainingSlots
+            );
+
+            remainingSlots -= reservedArmorSlots;
+        }
+
+        if (currentWave >= armorStartingWave)
+        {
+            armorTarget = reservedArmorSlots;
+        }
+
+        // Reserve space for regular ammunition.
+        if (ammoPickupPrefab != null &&
+            ammoPickupsPerWave > 0)
+        {
+            int reservedAmmoSlots = Mathf.Min(
+                ammoPickupsPerWave,
+                remainingSlots
+            );
+
+            remainingSlots -= reservedAmmoSlots;
+
+            if (currentWave >= ammoStartingWave)
+            {
+                ammoTarget = reservedAmmoSlots;
+            }
+        }
+
+        // Allocate remaining capacity to health.
+        if (currentWave >= healthStartingWave &&
+            healthPickupPrefab != null)
+        {
+            healthTarget = Mathf.Min(
+                healthPickupsPerWave,
+                remainingSlots
+            );
+        }
+    }
+
+    #endregion
+
+    #region Between Wave Ammunition
+
+    /// <summary>
+    /// Provides additional ammunition once after
+    /// each successfully completed non-final wave.
+    /// </summary>
+    private void HandleBetweenWaveAmmo()
+    {
+        if (!enableBetweenWaveAmmo ||
+            ammoPickupPrefab == null ||
+            waveSpawner.CurrentWave < ammoStartingWave)
+        {
+            return;
+        }
+
+        int completedWave = waveSpawner.CompletedWaves;
+
+        if (completedWave <= 0 ||
+            completedWave >= waveSpawner.TotalWaves)
+        {
+            return;
+        }
+
+        // Create a new reward only once per completed wave.
+        if (completedWave > lastRewardedWave)
+        {
+            lastRewardedWave = completedWave;
+
+            int rewardAmount =
+                startingBonusAmmo +
+                (completedWave - 1) *
+                additionalBonusAmmoPerWave;
+
+            pendingBonusAmmo = Mathf.Min(
+                rewardAmount,
+                maxActiveBonusAmmo
+            );
+
+            // Allow the first reward to spawn immediately.
+            nextBonusAmmoSpawnTime = Time.time;
+        }
+
+        if (pendingBonusAmmo <= 0 ||
+            Time.time < nextBonusAmmoSpawnTime ||
+            activeBonusAmmoPickups.Count >=
+            maxActiveBonusAmmo)
+        {
+            return;
+        }
+
+        bool spawned = SpawnPickup(
+            ammoPickupPrefab,
+            activeBonusAmmoPickups,
+            true
+        );
+
+        if (spawned)
+        {
+            pendingBonusAmmo--;
+
+            nextBonusAmmoSpawnTime =
+                Time.time + bonusAmmoSpawnInterval;
+        }
+        else
+        {
+            nextBonusAmmoSpawnTime =
+                Time.time + failedSpawnRetryInterval;
+        }
+    }
+
+    #endregion
+
+    #region Health Replenishment
+
+    private void ReplenishHealth(
+        int currentWave,
+        int healthTarget)
+    {
+        if (currentWave < healthStartingWave ||
+            healthPickupPrefab == null)
+        {
+            return;
+        }
+
+        ReplenishPickup(
+            healthPickupPrefab,
+            activeHealthPickups,
+            healthTarget,
+            respawnInterval,
+            ref nextHealthSpawnTime
+        );
+    }
+
+    #endregion
+
+    #region Ammunition Replenishment
+
+    private void ReplenishAmmo(
+        int currentWave,
+        int ammoTarget)
+    {
+        if (currentWave < ammoStartingWave ||
+            ammoPickupPrefab == null)
+        {
+            return;
+        }
+
+        ReplenishPickup(
+            ammoPickupPrefab,
+            activeAmmoPickups,
+            ammoTarget,
+            ammoRespawnInterval,
+            ref nextAmmoSpawnTime
+        );
+    }
+
+    #endregion
+
+    #region Armor Replenishment
+
+    private void ReplenishArmor(
+        int currentWave,
+        int armorTarget)
+    {
+        if (currentWave < armorStartingWave ||
+            armorPickupPrefab == null)
+        {
+            return;
+        }
+
+        ReplenishPickup(
+            armorPickupPrefab,
+            activeArmorPickups,
+            armorTarget,
+            armorRespawnInterval,
+            ref nextArmorSpawnTime
+        );
     }
 
     #endregion
 
     #region Pickup Spawning
 
-    /// <summary>
-    /// Spawns ammunition and health pickups according to
-    /// the current wave and maximum active pickup limit.
-    /// </summary>
-    private void SpawnWavePickups(int currentWave)
+    private void ReplenishPickup(
+        GameObject pickupPrefab,
+        List<GameObject> pickupList,
+        int targetCount,
+        float interval,
+        ref float nextSpawnTime)
     {
-        // Prioritize ammunition when only one pickup slot remains.
-        if (currentWave >= ammoStartingWave)
+        if (targetCount <= 0)
         {
-            for (int i = 0; i < ammoPickupsPerWave; i++)
-            {
-                SpawnPickup(ammoPickupPrefab);
-            }
+            return;
         }
 
-        // Spawn health after its configured starting wave.
-        if (currentWave >= healthStartingWave)
+        // Maintain the replacement delay while
+        // the pickup inventory is full.
+        if (pickupList.Count >= targetCount)
         {
-            for (int i = 0; i < healthPickupsPerWave; i++)
-            {
-                SpawnPickup(healthPickupPrefab);
-            }
+            nextSpawnTime = Time.time + interval;
+            return;
         }
+
+        if (Time.time < nextSpawnTime ||
+            RegularPickupCount >= maxActivePickups)
+        {
+            return;
+        }
+
+        bool spawned = SpawnPickup(
+            pickupPrefab,
+            pickupList,
+            false
+        );
+
+        nextSpawnTime = Time.time +
+            (spawned
+                ? interval
+                : failedSpawnRetryInterval);
     }
 
-    /// <summary>
-    /// Instantiates a pickup at a valid random NavMesh location.
-    /// </summary>
-    private void SpawnPickup(GameObject pickupPrefab)
+    private bool SpawnPickup(
+        GameObject pickupPrefab,
+        List<GameObject> pickupList,
+        bool isBonusAmmo)
     {
-        // Stop if the prefab is missing.
         if (pickupPrefab == null)
         {
-            return;
+            return false;
         }
 
-        // Respect the maximum number of active pickups.
-        if (activePickups.Count >= maxActivePickups)
+        // Bonus ammunition does not consume regular slots.
+        if (isBonusAmmo)
         {
-            return;
+            if (activeBonusAmmoPickups.Count >=
+                maxActiveBonusAmmo)
+            {
+                return false;
+            }
         }
-
-        // Find a valid location before creating the pickup.
-        if (!TryFindSpawnPosition(out Vector3 spawnPosition))
+        else if (RegularPickupCount >= maxActivePickups)
         {
-            // Do not spawn if a safe location cannot be found.
-            return;
+            return false;
         }
 
-        // Create the pickup without requiring a spawn point.
+        // Prefer open spaces for most pickup spawns.
+        bool preferOpenArea =
+            Random.value < openAreaSpawnChance;
+
+        if (!TryFindSpawnPosition(
+            minPickupDistance,
+            preferOpenArea,
+            out Vector3 spawnPosition))
+        {
+            // Preserve the existing fallback spacing.
+            float fallbackDistance =
+                Mathf.Min(minPickupDistance, 0.75f);
+
+            if (!TryFindSpawnPosition(
+                fallbackDistance,
+                preferOpenArea,
+                out spawnPosition))
+            {
+                return false;
+            }
+        }
+
         GameObject spawnedPickup = Instantiate(
             pickupPrefab,
             spawnPosition,
             Quaternion.identity
         );
 
-        // Activate instances of inactive prefab assets.
         if (!spawnedPickup.activeSelf)
         {
             spawnedPickup.SetActive(true);
         }
 
-        // Track the pickup until it is collected or destroyed.
-        activePickups.Add(spawnedPickup);
+        pickupList.Add(spawnedPickup);
 
-        // TODO: Add a pickup spawning visual effect.
+        RememberSpawnPosition(spawnPosition);
+
+        return true;
+    }
+
+    #endregion
+
+    #region NavMesh Triangle Sampling
+
+    /// <summary>
+    /// Collects eligible NavMesh triangles and calculates
+    /// their surface areas for weighted random selection.
+    /// </summary>
+    private bool BuildNavMeshTriangles(int areaMask)
+    {
+        navMesh = NavMesh.CalculateTriangulation();
+
+        triangleIndices.Clear();
+        cumulativeAreas.Clear();
+
+        totalTriangleArea = 0f;
+        eligibleTriangleCount = 0;
+
+        if (navMesh.vertices == null ||
+            navMesh.indices == null ||
+            navMesh.areas == null)
+        {
+            return false;
+        }
+
+        for (int i = 0;
+             i + 2 < navMesh.indices.Length;
+             i += 3)
+        {
+            int triangleAreaIndex =
+                navMesh.areas[i / 3];
+
+            // Exclude disallowed navigation areas.
+            if ((areaMask & (1 << triangleAreaIndex)) == 0)
+            {
+                continue;
+            }
+
+            Vector3 a =
+                navMesh.vertices[navMesh.indices[i]];
+
+            Vector3 b =
+                navMesh.vertices[navMesh.indices[i + 1]];
+
+            Vector3 c =
+                navMesh.vertices[navMesh.indices[i + 2]];
+
+            float area = Vector3.Cross(
+                b - a,
+                c - a
+            ).magnitude * 0.5f;
+
+            if (area <= 0.0001f)
+            {
+                continue;
+            }
+
+            totalTriangleArea += area;
+
+            triangleIndices.Add(i);
+            cumulativeAreas.Add(totalTriangleArea);
+        }
+
+        eligibleTriangleCount = triangleIndices.Count;
+
+        return eligibleTriangleCount > 0 &&
+               totalTriangleArea > 0f;
+    }
+
+    /// <summary>
+    /// Selects a random point directly on a NavMesh triangle.
+    /// Larger triangles receive proportionally more chances.
+    /// </summary>
+    private Vector3 GetRandomNavMeshPoint()
+    {
+        float selection = Random.Range(
+            0f,
+            totalTriangleArea
+        );
+
+        int selectedIndex =
+            cumulativeAreas.BinarySearch(selection);
+
+        if (selectedIndex < 0)
+        {
+            selectedIndex = ~selectedIndex;
+        }
+
+        selectedIndex = Mathf.Clamp(
+            selectedIndex,
+            0,
+            triangleIndices.Count - 1
+        );
+
+        int triangleIndex =
+            triangleIndices[selectedIndex];
+
+        Vector3 a =
+            navMesh.vertices[
+                navMesh.indices[triangleIndex]
+            ];
+
+        Vector3 b =
+            navMesh.vertices[
+                navMesh.indices[triangleIndex + 1]
+            ];
+
+        Vector3 c =
+            navMesh.vertices[
+                navMesh.indices[triangleIndex + 2]
+            ];
+
+        // Generate uniformly distributed points
+        // inside the selected triangle.
+        float u = Random.value;
+        float v = Random.value;
+
+        if (u + v > 1f)
+        {
+            u = 1f - u;
+            v = 1f - v;
+        }
+
+        return a +
+               u * (b - a) +
+               v * (c - a);
     }
 
     #endregion
 
     #region Random Spawn Position
 
-    /// <summary>
-    /// Searches the NavMesh for a random,
-    /// accessible pickup location.
-    /// </summary>
-    private bool TryFindSpawnPosition(out Vector3 spawnPosition)
+    private bool TryFindSpawnPosition(
+        float requiredPickupDistance,
+        bool preferOpenArea,
+        out Vector3 spawnPosition)
     {
         spawnPosition = Vector3.zero;
 
-        // Find the configured NavMesh area.
+        lastValidCandidateCount = 0;
+        lastPathRejectionCount = 0;
+
         int areaIndex =
             NavMesh.GetAreaFromName(allowedNavMeshArea);
 
-        // Stop if the configured area does not exist.
         if (areaIndex < 0)
         {
             return false;
@@ -250,13 +811,9 @@ public class PickupSpawner : MonoBehaviour
 
         int areaMask = 1 << areaIndex;
 
-        // Use the player's CURRENT position as the search origin.
-        Vector3 playerPosition = playerHealth.transform.position;
-
-        // Locate the nearest permitted walkable surface
-        // underneath or near the player.
+        // Locate the player's current walkable surface.
         if (!NavMesh.SamplePosition(
-            playerPosition,
+            playerHealth.transform.position,
             out NavMeshHit playerHit,
             navMeshSampleDistance,
             areaMask))
@@ -264,150 +821,415 @@ public class PickupSpawner : MonoBehaviour
             return false;
         }
 
-        // Continue searching until a valid position is found
-        // or the maximum number of attempts is reached.
+        // Refresh the available NavMesh when spawning.
+        if (!BuildNavMeshTriangles(areaMask))
+        {
+            return false;
+        }
+
+        bool foundPosition = false;
+        bool foundPreferredPosition = false;
+
+        float bestScore =
+            float.NegativeInfinity;
+
         for (int i = 0; i < maxSpawnAttempts; i++)
         {
-            // Generate a random horizontal position.
-            Vector2 randomOffset =
-                Random.insideUnitCircle * spawnRadius;
+            Vector3 candidatePosition =
+                GetRandomNavMeshPoint();
 
-            Vector3 randomPosition =
-                playerHit.position + new Vector3(
-                    randomOffset.x,
-                    0f,
-                    randomOffset.y
-                );
+            // Apply the optional spawn radius.
+            if (spawnAreaCenter != null &&
+                GetHorizontalDistance(
+                    candidatePosition,
+                    spawnAreaCenter.position) > spawnRadius)
+            {
+                continue;
+            }
 
-            // Find the nearest permitted NavMesh surface.
+            // Avoid elevated or different floor levels.
+            if (Mathf.Abs(
+                candidatePosition.y -
+                playerHit.position.y) >
+                maxFloorHeightDifference)
+            {
+                continue;
+            }
+
+            if (!IsValidSpawnPosition(
+                candidatePosition,
+                requiredPickupDistance))
+            {
+                continue;
+            }
+
+            // Confirm that the candidate remains on the NavMesh.
             if (!NavMesh.SamplePosition(
-                randomPosition,
-                out NavMeshHit navMeshHit,
-                navMeshSampleDistance,
+                candidatePosition,
+                out NavMeshHit candidateHit,
+                0.15f,
                 areaMask))
             {
                 continue;
             }
 
-            Vector3 candidatePosition = navMeshHit.position;
+            candidatePosition = candidateHit.position;
 
-            // Reject locations outside the configured spawn radius.
-            if (GetHorizontalDistance(
+            if (!IsValidSpawnPosition(
                 candidatePosition,
-                playerPosition) > spawnRadius)
+                requiredPickupDistance))
             {
                 continue;
             }
 
-            // Reject locations that violate minimum distances.
-            if (!IsValidSpawnPosition(candidatePosition))
+            // Determine distance from navigation boundaries.
+            float edgeDistance = 0f;
+
+            if (NavMesh.FindClosestEdge(
+                candidatePosition,
+                out NavMeshHit edgeHit,
+                areaMask))
+            {
+                edgeDistance = edgeHit.distance;
+
+                if (edgeDistance < minNavMeshEdgeDistance)
+                {
+                    continue;
+                }
+            }
+
+            // Confirm the presence of a physical floor.
+            if (!TryGetFloorPosition(
+                candidatePosition,
+                out Vector3 floorPosition))
             {
                 continue;
             }
 
-            // Verify that a complete NavMesh path exists
-            // between the player and the pickup location.
+            // Reject walls and obstacles.
+            if (!HasObstacleClearance(floorPosition))
+            {
+                continue;
+            }
+
+            // Prevent pickups from spawning in areas
+            // that the player cannot reach.
             if (!NavMesh.CalculatePath(
                 playerHit.position,
                 candidatePosition,
                 areaMask,
-                pickupPath))
+                pickupPath) ||
+                pickupPath.status !=
+                NavMeshPathStatus.PathComplete)
             {
+                lastPathRejectionCount++;
                 continue;
             }
 
-            if (pickupPath.status != NavMeshPathStatus.PathComplete)
+            float score =
+                GetSpawnVarietyScore(floorPosition);
+
+            // Wider spaces are more likely to be rooms.
+            bool isPreferredPosition =
+                preferOpenArea &&
+                edgeDistance >= preferredOpenAreaDistance;
+
+            // Keep a valid fallback when no preferred
+            // open area can be found.
+            bool shouldReplacePosition =
+                !foundPosition ||
+                (isPreferredPosition &&
+                 !foundPreferredPosition) ||
+                (isPreferredPosition ==
+                 foundPreferredPosition &&
+                 score > bestScore);
+
+            if (shouldReplacePosition)
             {
-                continue;
+                bestScore = score;
+
+                spawnPosition =
+                    floorPosition +
+                    Vector3.up * spawnHeightOffset;
+
+                foundPosition = true;
+                foundPreferredPosition =
+                    isPreferredPosition;
             }
 
-            // Raise the pickup slightly above the floor.
-            spawnPosition =
-                candidatePosition + Vector3.up * spawnHeightOffset;
+            lastValidCandidateCount++;
 
-            return true;
+            // Continue searching for open areas when
+            // the preferred spawn mode is selected.
+            if (lastValidCandidateCount >=
+                candidateLocations &&
+                (!preferOpenArea ||
+                 foundPreferredPosition))
+            {
+                break;
+            }
         }
 
-        // No valid position was found within the attempt limit.
-        return false;
+        return foundPosition;
+    }
+
+    #endregion
+
+    #region Spawn Variety
+
+    private void RememberSpawnPosition(Vector3 position)
+    {
+        recentSpawnPositions.Add(position);
+
+        while (recentSpawnPositions.Count >
+               recentSpawnHistorySize)
+        {
+            recentSpawnPositions.RemoveAt(0);
+        }
+    }
+
+    /// <summary>
+    /// Prefers locations farther from recent spawns
+    /// and currently available pickups.
+    /// </summary>
+    private float GetSpawnVarietyScore(Vector3 position)
+    {
+        float closestDistance = float.MaxValue;
+
+        foreach (Vector3 previousPosition
+                 in recentSpawnPositions)
+        {
+            closestDistance = Mathf.Min(
+                closestDistance,
+                GetHorizontalDistance(
+                    position,
+                    previousPosition
+                )
+            );
+        }
+
+        closestDistance = GetClosestPickupDistance(
+            position,
+            activeHealthPickups,
+            closestDistance
+        );
+
+        closestDistance = GetClosestPickupDistance(
+            position,
+            activeAmmoPickups,
+            closestDistance
+        );
+
+        closestDistance = GetClosestPickupDistance(
+            position,
+            activeArmorPickups,
+            closestDistance
+        );
+
+        closestDistance = GetClosestPickupDistance(
+            position,
+            activeBonusAmmoPickups,
+            closestDistance
+        );
+
+        if (closestDistance == float.MaxValue)
+        {
+            return Random.value;
+        }
+
+        return closestDistance +
+               Random.Range(0f, 1f);
+    }
+
+    private float GetClosestPickupDistance(
+        Vector3 position,
+        List<GameObject> pickups,
+        float closestDistance)
+    {
+        foreach (GameObject pickup in pickups)
+        {
+            if (pickup != null)
+            {
+                closestDistance = Mathf.Min(
+                    closestDistance,
+                    GetHorizontalDistance(
+                        position,
+                        pickup.transform.position
+                    )
+                );
+            }
+        }
+
+        return closestDistance;
+    }
+
+    #endregion
+
+    #region Floor Validation
+
+    private bool TryGetFloorPosition(
+        Vector3 candidatePosition,
+        out Vector3 floorPosition)
+    {
+        floorPosition = Vector3.zero;
+
+        Vector3 rayOrigin =
+            candidatePosition +
+            Vector3.up * 0.6f;
+
+        if (!Physics.Raycast(
+            rayOrigin,
+            Vector3.down,
+            out RaycastHit floorHit,
+            1.2f,
+            environmentLayers,
+            QueryTriggerInteraction.Ignore))
+        {
+            return false;
+        }
+
+        if (floorHit.normal.y < minimumFloorNormal)
+        {
+            return false;
+        }
+
+        if (Mathf.Abs(
+            floorHit.point.y -
+            candidatePosition.y) >
+            floorSurfaceTolerance)
+        {
+            return false;
+        }
+
+        floorPosition = floorHit.point;
+
+        return true;
+    }
+
+    #endregion
+
+    #region Wall and Obstacle Validation
+
+    private bool HasObstacleClearance(
+        Vector3 floorPosition)
+    {
+        Vector3 bottom =
+            floorPosition + Vector3.up *
+            (obstacleClearanceRadius + 0.05f);
+
+        Vector3 top =
+            floorPosition + Vector3.up *
+            Mathf.Max(
+                obstacleCheckHeight,
+                obstacleClearanceRadius + 0.05f
+            );
+
+        return !Physics.CheckCapsule(
+            bottom,
+            top,
+            obstacleClearanceRadius,
+            environmentLayers,
+            QueryTriggerInteraction.Ignore
+        );
     }
 
     #endregion
 
     #region Spawn Validation
 
-    /// <summary>
-    /// Determines whether a candidate position is far enough
-    /// away from the player, enemies, spawn points, and pickups.
-    /// </summary>
-    private bool IsValidSpawnPosition(Vector3 position)
+    private bool IsValidSpawnPosition(
+        Vector3 position,
+        float requiredPickupDistance)
     {
-        // Avoid the player's CURRENT position.
+        // Avoid the player's current position.
         if (GetHorizontalDistance(
             position,
-            playerHealth.transform.position) < minPlayerDistance)
+            playerHealth.transform.position) <
+            minPlayerDistance)
         {
             return false;
         }
 
-        // Also avoid the player's original starting location.
+        // Avoid the original player spawn point.
         if (hasInitialPlayerPosition &&
             GetHorizontalDistance(
                 position,
-                initialPlayerPosition) < minPlayerSpawnDistance)
+                initialPlayerPosition) <
+                minPlayerSpawnDistance)
         {
             return false;
         }
 
-        // Access living enemies directly from WaveSpawner.
-        foreach (EnemyHealth enemy in waveSpawner.ActiveEnemies)
+        // Avoid living enemies.
+        foreach (EnemyHealth enemy
+                 in waveSpawner.ActiveEnemies)
         {
-            // Ignore destroyed or defeated enemies.
             if (enemy == null || enemy.IsDead)
             {
                 continue;
             }
 
-            // Check each enemy's CURRENT position.
             if (GetHorizontalDistance(
                 position,
-                enemy.transform.position) < minEnemyDistance)
+                enemy.transform.position) <
+                minEnemyDistance)
             {
                 return false;
             }
         }
 
-        // Reuse the existing enemy spawn locations.
-        // No additional Inspector assignments are required.
+        // Avoid existing enemy spawn locations.
         if (waveSpawner.SpawnPoints != null)
         {
-            foreach (Transform spawnPoint in waveSpawner.SpawnPoints)
+            foreach (Transform spawnPoint
+                     in waveSpawner.SpawnPoints)
             {
-                if (spawnPoint == null)
-                {
-                    continue;
-                }
-
-                if (GetHorizontalDistance(
-                    position,
-                    spawnPoint.position) < minEnemySpawnDistance)
+                if (spawnPoint != null &&
+                    GetHorizontalDistance(
+                        position,
+                        spawnPoint.position) <
+                    minEnemySpawnDistance)
                 {
                     return false;
                 }
             }
         }
 
-        // Prevent pickups from spawning too close to each other.
-        foreach (GameObject pickup in activePickups)
-        {
-            if (pickup == null)
-            {
-                continue;
-            }
+        // Avoid overlapping regular and bonus pickups.
+        return HasPickupClearance(
+                   position,
+                   activeHealthPickups,
+                   requiredPickupDistance
+               ) &&
+               HasPickupClearance(
+                   position,
+                   activeAmmoPickups,
+                   requiredPickupDistance
+               ) &&
+               HasPickupClearance(
+                   position,
+                   activeArmorPickups,
+                   requiredPickupDistance
+               ) &&
+               HasPickupClearance(
+                   position,
+                   activeBonusAmmoPickups,
+                   requiredPickupDistance
+               );
+    }
 
-            if (GetHorizontalDistance(
-                position,
-                pickup.transform.position) < minPickupDistance)
+    private bool HasPickupClearance(
+        Vector3 position,
+        List<GameObject> pickups,
+        float requiredDistance)
+    {
+        foreach (GameObject pickup in pickups)
+        {
+            if (pickup != null &&
+                GetHorizontalDistance(
+                    position,
+                    pickup.transform.position) <
+                requiredDistance)
             {
                 return false;
             }
@@ -416,36 +1238,14 @@ public class PickupSpawner : MonoBehaviour
         return true;
     }
 
-    /// <summary>
-    /// Calculates distance using the horizontal X and Z axes.
-    /// Vertical differences do not affect spawn clearance.
-    /// </summary>
     private float GetHorizontalDistance(
-        Vector3 firstPosition,
-        Vector3 secondPosition)
+        Vector3 first,
+        Vector3 second)
     {
-        firstPosition.y = 0f;
-        secondPosition.y = 0f;
+        first.y = 0f;
+        second.y = 0f;
 
-        return Vector3.Distance(
-            firstPosition,
-            secondPosition
-        );
-    }
-
-    #endregion
-
-    #region Pickup Tracking
-
-    /// <summary>
-    /// Removes collected, destroyed, or disabled pickups
-    /// from the active pickup list.
-    /// </summary>
-    private void RefreshActivePickups()
-    {
-        activePickups.RemoveAll(
-            pickup => pickup == null || !pickup.activeInHierarchy
-        );
+        return Vector3.Distance(first, second);
     }
 
     #endregion

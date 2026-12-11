@@ -1546,7 +1546,7 @@ MonoBehaviour:
   enemyHealth: {fileID: 3899460806186241909}
   currentState: 0
   playerTarget: {fileID: 0}
-  attackRange: 12
+  attackRange: 10
   attackDamage: 10
   attackCooldown: 1.5
   pathUpdateInterval: 0.2

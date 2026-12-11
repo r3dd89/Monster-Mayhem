@@ -1,11 +1,10 @@
 using UnityEngine;
 
 /// <summary>
-/// Handles visual and audio effects for weapon firing.
+/// Handles visual and audio effects for the assault rifle,
+/// shotgun, and laser gun.
 ///
-/// Automatically selects assault rifle or shotgun effects
-/// based on the player's currently equipped weapon.
-///
+/// Automatically selects effects based on the equipped weapon.
 /// Does not calculate damage or consume ammunition.
 /// </summary>
 [RequireComponent(typeof(AudioSource))]
@@ -98,7 +97,6 @@ public class WeaponShotEffects : MonoBehaviour
     private float shotgunEmptyVolume = 0.8f;
 
     [Header("Shotgun Muzzle Flash Settings")]
-    [Tooltip("Leave empty to reuse the existing muzzle point.")]
     [SerializeField]
     private Transform shotgunMuzzlePoint;
 
@@ -112,17 +110,74 @@ public class WeaponShotEffects : MonoBehaviour
     [SerializeField]
     private bool showShotgunTracer = false;
 
+    [Space(10)]
+    [Header("Laser Gun Audio Settings")]
+    [SerializeField]
+    private AudioClip laserFireSound;
+
+    [SerializeField]
+    private AudioClip laserDepletedSound;
+
+    [Header("Laser Gun Audio Volume Settings")]
+    [SerializeField, Range(0f, 1f)]
+    private float laserFireVolume = 0.9f;
+
+    [SerializeField, Range(0f, 1f)]
+    private float laserDepletedVolume = 0.6f;
+
+    [Header("Laser Gun Muzzle Flash Settings")]
+    [Tooltip("Leave empty to reuse the existing muzzle point.")]
+    [SerializeField]
+    private Transform laserMuzzlePoint;
+
+    [SerializeField]
+    private GameObject laserMuzzleFlashPrefab;
+
+    [SerializeField, Range(0.1f, 3f)]
+    private float laserMuzzleFlashLifetime = 0.2f;
+
+    [Header("Laser Beam Settings")]
+    [SerializeField]
+    private bool showLaserBeam = true;
+
+    [SerializeField]
+    private Material laserBeamMaterial;
+
+    [SerializeField]
+    private Color laserBeamColor = Color.red;
+
+    [SerializeField, Range(0.005f, 0.2f)]
+    private float laserBeamWidth = 0.05f;
+
+    [SerializeField, Range(0.02f, 0.5f)]
+    private float laserBeamLifetime = 0.15f;
+
+    [Header("Laser Impact Settings")]
+    [SerializeField]
+    private GameObject laserImpactEffectPrefab;
+
+    [SerializeField, Range(0.1f, 10f)]
+    private float laserImpactEffectLifetime = 1.5f;
+
+    [SerializeField]
+    private AudioClip laserImpactSound;
+
+    [SerializeField, Range(0f, 1f)]
+    private float laserImpactVolume = 0.6f;
+
     #endregion
 
     #region Public Properties
 
-    /// <summary>
-    /// Determines whether the shotgun is currently equipped.
-    /// </summary>
     private bool IsShotgunEquipped =>
         weaponController != null &&
         weaponController.CurrentWeapon ==
         WeaponController.WeaponType.Shotgun;
+
+    private bool IsLaserEquipped =>
+        weaponController != null &&
+        weaponController.CurrentWeapon ==
+        WeaponController.WeaponType.LaserGun;
 
     #endregion
 
@@ -130,15 +185,14 @@ public class WeaponShotEffects : MonoBehaviour
 
     private void Awake()
     {
-        // Use the existing AudioSource when one
-        // has not been assigned.
+        // Locate the existing AudioSource.
         if (effectsAudioSource == null)
         {
             effectsAudioSource =
                 GetComponent<AudioSource>();
         }
 
-        // Automatically locate the player's weapon controller.
+        // Locate the player's weapon controller.
         if (weaponController == null)
         {
             weaponController =
@@ -151,15 +205,24 @@ public class WeaponShotEffects : MonoBehaviour
     #region Weapon Firing Effects
 
     /// <summary>
-    /// Plays the appropriate firing sound, muzzle flash,
-    /// tracer, and impact effects.
+    /// Selects firing effects for the equipped weapon.
     /// </summary>
     public void PlayShot(
         Vector3 hitPosition,
         Vector3 hitNormal,
         bool hasHit)
     {
-        // Select effects based on the equipped weapon.
+        if (IsLaserEquipped)
+        {
+            PlayLaserEffects(
+                hitPosition,
+                hitNormal,
+                hasHit
+            );
+
+            return;
+        }
+
         if (IsShotgunEquipped)
         {
             PlayShotgunEffects(hitPosition);
@@ -169,12 +232,14 @@ public class WeaponShotEffects : MonoBehaviour
             PlayAssaultRifleEffects(hitPosition);
         }
 
-        // Both weapons share the existing impact effects.
+        // AR and shotgun share ballistic impact effects.
         if (hasHit)
         {
             SpawnImpactEffect(
+                impactEffectPrefab,
                 hitPosition,
-                hitNormal
+                hitNormal,
+                impactEffectLifetime
             );
 
             if (impactSound != null)
@@ -188,9 +253,10 @@ public class WeaponShotEffects : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Plays the original assault rifle effects.
-    /// </summary>
+    #endregion
+
+    #region Assault Rifle Effects
+
     private void PlayAssaultRifleEffects(
         Vector3 hitPosition)
     {
@@ -207,21 +273,26 @@ public class WeaponShotEffects : MonoBehaviour
 
         if (showBulletTracer)
         {
-            SpawnBulletTracer(
+            SpawnTracer(
+                "Bullet Tracer",
                 muzzlePoint,
-                hitPosition
+                hitPosition,
+                tracerMaterial,
+                tracerColor,
+                tracerWidth,
+                tracerLifetime,
+                false
             );
         }
     }
 
-    /// <summary>
-    /// Plays the shotgun's independent firing effects.
-    /// </summary>
+    #endregion
+
+    #region Shotgun Effects
+
     private void PlayShotgunEffects(
         Vector3 hitPosition)
     {
-        // Use the AR sound as a fallback when
-        // no shotgun sound has been assigned.
         AudioClip selectedFireSound =
             shotgunFireSound != null
                 ? shotgunFireSound
@@ -232,14 +303,11 @@ public class WeaponShotEffects : MonoBehaviour
             shotgunFireVolume
         );
 
-        // Reuse the original muzzle point unless
-        // a separate shotgun muzzle is assigned.
         Transform selectedMuzzlePoint =
             shotgunMuzzlePoint != null
                 ? shotgunMuzzlePoint
                 : muzzlePoint;
 
-        // Reuse the original flash if necessary.
         GameObject selectedMuzzleFlash =
             shotgunMuzzleFlashPrefab != null
                 ? shotgunMuzzleFlashPrefab
@@ -253,10 +321,88 @@ public class WeaponShotEffects : MonoBehaviour
 
         if (showShotgunTracer)
         {
-            SpawnBulletTracer(
+            SpawnTracer(
+                "Shotgun Tracer",
                 selectedMuzzlePoint,
-                hitPosition
+                hitPosition,
+                tracerMaterial,
+                tracerColor,
+                tracerWidth,
+                tracerLifetime,
+                false
             );
+        }
+    }
+
+    #endregion
+
+    #region Laser Gun Effects
+
+    /// <summary>
+    /// Plays the laser's unique sound, muzzle flash,
+    /// energy beam, and impact effects.
+    /// </summary>
+    private void PlayLaserEffects(
+        Vector3 hitPosition,
+        Vector3 hitNormal,
+        bool hasHit)
+    {
+        PlaySound(
+            laserFireSound,
+            laserFireVolume
+        );
+
+        // Reuse the existing muzzle point when a
+        // dedicated laser muzzle is not assigned.
+        Transform selectedMuzzlePoint =
+            laserMuzzlePoint != null
+                ? laserMuzzlePoint
+                : muzzlePoint;
+
+        SpawnMuzzleFlash(
+            selectedMuzzlePoint,
+            laserMuzzleFlashPrefab,
+            laserMuzzleFlashLifetime
+        );
+
+        // Display the laser from the barrel
+        // to the actual raycast destination.
+        if (showLaserBeam)
+        {
+            Material selectedMaterial =
+                laserBeamMaterial != null
+                    ? laserBeamMaterial
+                    : tracerMaterial;
+
+            SpawnTracer(
+                "Laser Beam",
+                selectedMuzzlePoint,
+                hitPosition,
+                selectedMaterial,
+                laserBeamColor,
+                laserBeamWidth,
+                laserBeamLifetime,
+                true
+            );
+        }
+
+        if (hasHit)
+        {
+            SpawnImpactEffect(
+                laserImpactEffectPrefab,
+                hitPosition,
+                hitNormal,
+                laserImpactEffectLifetime
+            );
+
+            if (laserImpactSound != null)
+            {
+                AudioSource.PlayClipAtPoint(
+                    laserImpactSound,
+                    hitPosition,
+                    laserImpactVolume
+                );
+            }
         }
     }
 
@@ -265,7 +411,7 @@ public class WeaponShotEffects : MonoBehaviour
     #region Muzzle Flash
 
     /// <summary>
-    /// Spawns a muzzle flash at the selected weapon's barrel.
+    /// Spawns a temporary muzzle flash at the barrel.
     /// </summary>
     private void SpawnMuzzleFlash(
         Transform selectedMuzzlePoint,
@@ -285,8 +431,6 @@ public class WeaponShotEffects : MonoBehaviour
             selectedMuzzlePoint
         );
 
-        // Start particle systems even when
-        // Play On Awake is disabled.
         ParticleSystem[] particles =
             flash.GetComponentsInChildren
             <ParticleSystem>(true);
@@ -301,38 +445,54 @@ public class WeaponShotEffects : MonoBehaviour
 
     #endregion
 
-    #region Bullet Tracer
+    #region Tracer and Laser Beam Effects
 
     /// <summary>
-    /// Creates a short-lived visual tracer.
-    /// Damage continues to use the existing raycast.
+    /// Creates a temporary visual line between the
+    /// weapon muzzle and the raycast destination.
+    ///
+    /// Laser beams retain a consistent width.
+    /// Ballistic tracers taper toward their endpoint.
     /// </summary>
-    private void SpawnBulletTracer(
+    private void SpawnTracer(
+        string effectName,
         Transform selectedMuzzlePoint,
-        Vector3 targetPosition)
+        Vector3 targetPosition,
+        Material selectedMaterial,
+        Color selectedColor,
+        float width,
+        float lifetime,
+        bool constantWidth)
     {
         if (selectedMuzzlePoint == null ||
-            tracerMaterial == null)
+            selectedMaterial == null)
         {
             return;
         }
 
         GameObject tracerObject =
-            new GameObject("Bullet Tracer");
+            new GameObject(effectName);
 
         LineRenderer line =
             tracerObject.AddComponent<LineRenderer>();
 
-        line.sharedMaterial = tracerMaterial;
+        line.sharedMaterial = selectedMaterial;
 
         line.positionCount = 2;
         line.useWorldSpace = true;
 
-        line.startWidth = tracerWidth;
-        line.endWidth = tracerWidth * 0.5f;
+        line.startWidth = width;
 
-        line.startColor = tracerColor;
-        line.endColor = tracerColor;
+        line.endWidth = constantWidth
+            ? width
+            : width * 0.5f;
+
+        line.startColor = selectedColor;
+        line.endColor = selectedColor;
+
+        line.numCapVertices = 4;
+
+        line.alignment = LineAlignment.View;
 
         line.shadowCastingMode =
             UnityEngine.Rendering
@@ -340,13 +500,11 @@ public class WeaponShotEffects : MonoBehaviour
 
         line.receiveShadows = false;
 
-        // Start the tracer at the selected barrel.
         line.SetPosition(
             0,
             selectedMuzzlePoint.position
         );
 
-        // End the tracer at the raycast destination.
         line.SetPosition(
             1,
             targetPosition
@@ -354,7 +512,7 @@ public class WeaponShotEffects : MonoBehaviour
 
         Destroy(
             tracerObject,
-            tracerLifetime
+            lifetime
         );
     }
 
@@ -362,28 +520,24 @@ public class WeaponShotEffects : MonoBehaviour
 
     #region Impact Effects
 
-    /// <summary>
-    /// Spawns an impact effect where the shot lands.
-    /// </summary>
     private void SpawnImpactEffect(
+        GameObject selectedImpactPrefab,
         Vector3 hitPosition,
-        Vector3 hitNormal)
+        Vector3 hitNormal,
+        float lifetime)
     {
-        if (impactEffectPrefab == null)
+        if (selectedImpactPrefab == null)
         {
             return;
         }
 
         GameObject impact = Instantiate(
-            impactEffectPrefab,
+            selectedImpactPrefab,
             hitPosition + hitNormal * 0.01f,
             Quaternion.LookRotation(hitNormal)
         );
 
-        Destroy(
-            impact,
-            impactEffectLifetime
-        );
+        Destroy(impact, lifetime);
     }
 
     #endregion
@@ -391,10 +545,16 @@ public class WeaponShotEffects : MonoBehaviour
     #region Audio Management
 
     /// <summary>
-    /// Plays the reload sound for the equipped weapon.
+    /// Plays the reload sound for ballistic weapons.
+    /// The laser gun does not use manual reloading.
     /// </summary>
     public void PlayReload()
     {
+        if (IsLaserEquipped)
+        {
+            return;
+        }
+
         if (IsShotgunEquipped)
         {
             AudioClip selectedReloadSound =
@@ -417,11 +577,21 @@ public class WeaponShotEffects : MonoBehaviour
     }
 
     /// <summary>
-    /// Plays the empty magazine sound for
-    /// the currently equipped weapon.
+    /// Plays the appropriate empty magazine
+    /// or depleted energy sound.
     /// </summary>
     public void PlayEmpty()
     {
+        if (IsLaserEquipped)
+        {
+            PlaySound(
+                laserDepletedSound,
+                laserDepletedVolume
+            );
+
+            return;
+        }
+
         if (IsShotgunEquipped)
         {
             AudioClip selectedEmptySound =
@@ -443,9 +613,6 @@ public class WeaponShotEffects : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Plays audio through the existing AudioSource.
-    /// </summary>
     private void PlaySound(
         AudioClip clip,
         float volume)

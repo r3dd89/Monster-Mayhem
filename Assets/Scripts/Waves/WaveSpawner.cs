@@ -40,7 +40,7 @@ public class WaveSpawner : MonoBehaviour
 
     [Header("Spawn Timing")]
     [SerializeField, Min(0f)] private float firstWaveDelay = 3f;
-    [SerializeField, Min(0f)] private float betweenWaveDelay = 5f;
+    [SerializeField, Min(0f)] private float betweenWaveDelay = 20f;
     [SerializeField, Min(0f)] private float spawnInterval = 1f;
 
     [Header("Enemy Variety")]
@@ -55,6 +55,7 @@ public class WaveSpawner : MonoBehaviour
     [SerializeField] private WaveState currentState = WaveState.Waiting;
     [SerializeField] private int currentWave;
     [SerializeField] private int enemiesRemaining;
+    [SerializeField] private int completedWaves;
 
     #endregion
 
@@ -74,11 +75,23 @@ public class WaveSpawner : MonoBehaviour
     public int CurrentWave => currentWave;
     public int TotalWaves => totalWaves;
     public int EnemiesRemaining => enemiesRemaining;
-    public bool IsVictory => currentState == WaveState.Victory;
+    public int CompletedWaves => completedWaves;
+
+    public bool IsVictory =>
+        currentState == WaveState.Victory;
 
     // Allows pickups to wait until all enemies have spawned.
     public bool IsWaveFighting =>
         currentState == WaveState.Fighting;
+
+    // Identifies the recovery period after a completed wave.
+    // The initial preparation period is excluded.
+    public bool IsBetweenWaves =>
+        currentState == WaveState.Waiting &&
+        completedWaves > 0 &&
+        completedWaves < totalWaves &&
+        playerHealth != null &&
+        !playerHealth.IsDead;
 
     // Allows other gameplay systems to access existing
     // enemy spawn locations and living enemies.
@@ -94,6 +107,9 @@ public class WaveSpawner : MonoBehaviour
     {
         // Locate the player before starting the wave system.
         playerHealth = FindFirstObjectByType<PlayerHealth>();
+
+        // Reset the completed wave counter.
+        completedWaves = 0;
 
         // Prevent spawning if required scene references are missing.
         if (!ValidateSetup())
@@ -166,6 +182,7 @@ public class WaveSpawner : MonoBehaviour
     /// <summary>
     /// Runs each wave in order, waits for all enemies
     /// to be defeated, and restores health between waves.
+    /// Tracks completed waves for recovery supplies.
     /// </summary>
     private IEnumerator RunWaves()
     {
@@ -175,6 +192,8 @@ public class WaveSpawner : MonoBehaviour
             currentState = WaveState.Waiting;
 
             // Allow preparation time before the wave begins.
+            // Recovery supplies can spawn during this period
+            // after at least one wave has been completed.
             float delay = wave == 1
                 ? firstWaveDelay
                 : betweenWaveDelay;
@@ -192,9 +211,6 @@ public class WaveSpawner : MonoBehaviour
                 (wave - 1) * additionalEnemiesPerWave;
 
             currentState = WaveState.Spawning;
-
-            // Temporary feedback for wave progression testing.
-            Debug.Log("Wave " + currentWave + " started.");
 
             // Spawn enemies one at a time.
             for (int i = 0; i < enemyCount; i++)
@@ -249,7 +265,8 @@ public class WaveSpawner : MonoBehaviour
                 yield return new WaitForSeconds(0.1f);
             }
 
-            Debug.Log("Wave " + currentWave + " cleared!");
+            // Record the successfully completed wave.
+            completedWaves = wave;
 
             // Restore health after clearing a wave.
             // No recovery is needed after the final victory.
@@ -262,9 +279,6 @@ public class WaveSpawner : MonoBehaviour
         // All configured waves have been completed.
         currentState = WaveState.Victory;
 
-        Debug.Log("Victory! All waves completed.");
-
-        // TODO: Display a dedicated victory screen.
         // TODO: Add a final wave completion sound.
     }
 
@@ -279,8 +293,6 @@ public class WaveSpawner : MonoBehaviour
         }
 
         currentState = WaveState.PlayerDefeated;
-
-        // TODO: Connect this state to the game-over screen.
 
         return true;
     }
@@ -308,7 +320,6 @@ public class WaveSpawner : MonoBehaviour
         }
 
         // Calculate the reward using maximum health.
-        // Example: 100 maximum health * 0.15 = 15 HP.
         float recoveryAmount =
             playerHealth.MaxHealth * waveRecoveryPercent;
 
@@ -391,14 +402,14 @@ public class WaveSpawner : MonoBehaviour
     /// </summary>
     private GameObject SelectEnemyPrefab(int enemyIndex)
     {
-        // Wave 1 contains melee enemies only.
+        // Use only melee enemies before the ranged starting wave.
         if (currentWave < rangedEnemyStartWave)
         {
             return meleeEnemyPrefab;
         }
 
         // Guarantee at least one ranged enemy
-        // from Wave 2 onward with the current wave sizes.
+        // when the wave contains multiple enemies.
         if (enemyIndex == 1)
         {
             return rangedEnemyPrefab;
