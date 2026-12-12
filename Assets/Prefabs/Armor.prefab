@@ -2629,5 +2629,5 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ArmorPickup
   armorAmount: 75
-  pickupSound: {fileID: 8300000, guid: dbc32fd9a698df44d9a5f6566769c32f, type: 3}
+  pickupSound: {fileID: 8300000, guid: 55e356b0363e7b54da858a903764a2a5, type: 3}
   pickupVolume: 0.8

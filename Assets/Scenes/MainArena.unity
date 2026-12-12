@@ -64199,6 +64199,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1659578629}
   - component: {fileID: 1659578630}
+  - component: {fileID: 1659578631}
   m_Layer: 0
   m_Name: Gun Pickups
   m_TagString: Untagged
@@ -64239,6 +64240,39 @@ MonoBehaviour:
   weaponPickup: {fileID: 1179950749}
   spawnWave: 3
   hasSpawned: 0
+--- !u!114 &1659578631
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1659578628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d929199e1e3dc964bbcad26c4c94165d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponPickupSpawner
+  waveSpawner: {fileID: 412246251}
+  player: {fileID: 1045019769}
+  shotgunPickup: {fileID: 1708903549}
+  laserPickup: {fileID: 1179950749}
+  allowedNavMeshArea: Walkable
+  maxSpawnAttempts: 250
+  navMeshSampleDistance: 2
+  minNavMeshEdgeDistance: 0.75
+  maxFloorHeightDifference: 0.5
+  minPlayerDistance: 3
+  minWeaponDistance: 3
+  minEnemySpawnDistance: 4
+  environmentLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  obstacleClearanceRadius: 0.85
+  obstacleCheckHeight: 1.25
+  minimumFloorNormal: 0.9
+  floorSurfaceTolerance: 0.25
+  shotgunRandomized: 0
+  laserRandomized: 0
 --- !u!114 &1664356797
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -65210,6 +65244,10 @@ PrefabInstance:
     - target: {fileID: 1142515924455842, guid: feac91467cc6a8d43a2f253a1b90324a, type: 3}
       propertyPath: m_Name
       value: Shotgun
+      objectReference: {fileID: 0}
+    - target: {fileID: 1142515924455842, guid: feac91467cc6a8d43a2f253a1b90324a, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4516979042234110, guid: feac91467cc6a8d43a2f253a1b90324a, type: 3}
       propertyPath: m_LocalPosition.x
@@ -77458,7 +77496,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1329293520304162, guid: b2f2b7e1bc1455247adef57685ddc091, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4239128121844216, guid: b2f2b7e1bc1455247adef57685ddc091, type: 3}
       propertyPath: m_LocalPosition.x

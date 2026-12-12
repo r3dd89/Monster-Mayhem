@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections;
 using UnityEngine;
@@ -6,7 +7,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Manages weapon ownership, switching, ammunition,
-/// firing, aiming, reloading, and laser energy.
+/// firing, aiming, reloading, recoil, and laser energy.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 public class WeaponController : MonoBehaviour
@@ -59,6 +60,9 @@ public class WeaponController : MonoBehaviour
     [SerializeField, Min(0)]
     private int startingReserveAmmo = 90;
 
+    [SerializeField, Min(0)]
+    private int maxReserveAmmo = 200;
+
     [SerializeField, Range(0.1f, 5f)]
     private float reloadDuration = 1.5f;
 
@@ -91,6 +95,9 @@ public class WeaponController : MonoBehaviour
     [SerializeField, Min(0)]
     private int shotgunStartingReserveAmmo = 24;
 
+    [SerializeField, Min(0)]
+    private int shotgunMaxReserveAmmo = 60;
+
     [SerializeField, Min(0.1f)]
     private float shotgunReloadDuration = 2f;
 
@@ -110,6 +117,44 @@ public class WeaponController : MonoBehaviour
     [SerializeField, Min(0.05f)]
     private float laserFireInterval = 0.8f;
 
+    [Space(10)]
+    [Header("Recoil Settings")]
+    [SerializeField] private bool enableRecoil = true;
+
+    [SerializeField, Range(0f, 1f)]
+    private float adsRecoilMultiplier = 0.65f;
+
+    [Header("Assault Rifle Recoil")]
+    [SerializeField, Range(0f, 0.2f)]
+    private float assaultRifleRecoilDistance = 0.025f;
+
+    [SerializeField, Range(0f, 15f)]
+    private float assaultRifleRecoilRotation = 1.5f;
+
+    [SerializeField, Range(1f, 30f)]
+    private float assaultRifleRecoilRecovery = 15f;
+
+    [Header("Shotgun Recoil")]
+    [SerializeField, Range(0f, 0.2f)]
+    private float shotgunRecoilDistance = 0.065f;
+
+    [SerializeField, Range(0f, 15f)]
+    private float shotgunRecoilRotation = 4f;
+
+    [SerializeField, Range(1f, 30f)]
+    private float shotgunRecoilRecovery = 10f;
+
+    [Header("Laser Gun Recoil")]
+    [SerializeField, Range(0f, 0.2f)]
+    private float laserRecoilDistance = 0.015f;
+
+    [SerializeField, Range(0f, 15f)]
+    private float laserRecoilRotation = 0.5f;
+
+    [SerializeField, Range(1f, 30f)]
+    private float laserRecoilRecovery = 18f;
+
+    [Space(10)]
     [Header("Weapon Switching")]
     [SerializeField]
     private GameObject assaultRifleWeaponRoot;
@@ -193,6 +238,16 @@ public class WeaponController : MonoBehaviour
 
     private readonly Quaternion[] hipFireRotations =
         new Quaternion[3];
+
+    // Store the base weapon pose separately from recoil.
+    private readonly Vector3[] baseWeaponPositions =
+        new Vector3[3];
+
+    private readonly Quaternion[] baseWeaponRotations =
+        new Quaternion[3];
+
+    private float currentRecoilDistance;
+    private float currentRecoilRotation;
 
     private float nextFireTime;
 
@@ -325,7 +380,12 @@ public class WeaponController : MonoBehaviour
         ownsLaserGun = false;
 
         weaponAmmo[0] = magazineSize;
-        weaponReserve[0] = startingReserveAmmo;
+
+        weaponReserve[0] = Mathf.Clamp(
+            startingReserveAmmo,
+            0,
+            Mathf.Max(0, maxReserveAmmo)
+        );
 
         weaponAmmo[1] = 0;
         weaponReserve[1] = 0;
@@ -379,8 +439,7 @@ public class WeaponController : MonoBehaviour
             SetAiming(aimAction.IsPressed());
         }
 
-        // Automatically reload an empty equipped weapon,
-        // even when the player is not holding the fire button.
+        // Reload an empty equipped weapon automatically.
         CheckAutomaticReload();
 
         if (isFiringHeld &&
@@ -390,6 +449,7 @@ public class WeaponController : MonoBehaviour
             Fire();
         }
 
+        // Apply aiming and recoil without changing the camera.
         UpdateAimPosition();
     }
 
@@ -475,15 +535,24 @@ public class WeaponController : MonoBehaviour
             case WeaponType.AssaultRifle:
                 ownsAssaultRifle = true;
                 weaponAmmo[0] = magazineSize;
-                weaponReserve[0] = startingReserveAmmo;
+
+                weaponReserve[0] = Mathf.Clamp(
+                    startingReserveAmmo,
+                    0,
+                    Mathf.Max(0, maxReserveAmmo)
+                );
+
                 break;
 
             case WeaponType.Shotgun:
                 ownsShotgun = true;
-
                 weaponAmmo[1] = shotgunMagazineSize;
-                weaponReserve[1] =
-                    shotgunStartingReserveAmmo;
+
+                weaponReserve[1] = Mathf.Clamp(
+                    shotgunStartingReserveAmmo,
+                    0,
+                    Mathf.Max(0, shotgunMaxReserveAmmo)
+                );
 
                 break;
 
@@ -728,6 +797,10 @@ public class WeaponController : MonoBehaviour
 
         PlayShotEffects(hitPosition, hitNormal, hasHit);
         ProcessHitFeedback(enemyDamaged, enemyKilled);
+
+        // Apply recoil after a successful shot.
+        ApplyWeaponRecoil();
+
         FinishBallisticShot();
     }
 
@@ -799,6 +872,10 @@ public class WeaponController : MonoBehaviour
         );
 
         ProcessHitFeedback(enemyDamaged, enemyKilled);
+
+        // Apply recoil once per shell instead of per pellet.
+        ApplyWeaponRecoil();
+
         FinishBallisticShot();
     }
 
@@ -835,6 +912,8 @@ public class WeaponController : MonoBehaviour
 
         PlayShotEffects(hitPosition, hitNormal, hasHit);
         ProcessHitFeedback(enemyDamaged, enemyKilled);
+
+        ApplyWeaponRecoil();
 
         NotifyAmmoChanged();
     }
@@ -957,6 +1036,175 @@ public class WeaponController : MonoBehaviour
 
     #endregion
 
+    #region Weapon Recoil
+
+    /// <summary>
+    /// Retrieves the recoil settings for the equipped weapon.
+    /// </summary>
+    private void GetRecoilSettings(
+        out float distance,
+        out float rotation,
+        out float recovery)
+    {
+        switch (currentWeapon)
+        {
+            case WeaponType.Shotgun:
+                distance = shotgunRecoilDistance;
+                rotation = shotgunRecoilRotation;
+                recovery = shotgunRecoilRecovery;
+                break;
+
+            case WeaponType.LaserGun:
+                distance = laserRecoilDistance;
+                rotation = laserRecoilRotation;
+                recovery = laserRecoilRecovery;
+                break;
+
+            default:
+                distance = assaultRifleRecoilDistance;
+                rotation = assaultRifleRecoilRotation;
+                recovery = assaultRifleRecoilRecovery;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Adds temporary visual recoil after a successful shot.
+    /// </summary>
+    private void ApplyWeaponRecoil()
+    {
+        if (!enableRecoil)
+        {
+            return;
+        }
+
+        GetRecoilSettings(
+            out float distance,
+            out float rotation,
+            out _
+        );
+
+        float multiplier = isAiming
+            ? adsRecoilMultiplier
+            : 1f;
+
+        // Limit accumulation during continuous firing.
+        currentRecoilDistance = Mathf.Min(
+            currentRecoilDistance + distance * multiplier,
+            distance * 2f
+        );
+
+        currentRecoilRotation = Mathf.Min(
+            currentRecoilRotation + rotation * multiplier,
+            rotation * 2f
+        );
+    }
+
+    /// <summary>
+    /// Applies a camera-relative visual recoil offset without
+    /// modifying the saved hip-fire or aiming positions.
+    /// </summary>
+    private void ApplyRecoilOffset(
+        Transform weaponTransform,
+        ref Vector3 targetPosition,
+        ref Quaternion targetRotation)
+    {
+        if (!enableRecoil || playerCamera == null)
+        {
+            ResetRecoil();
+            return;
+        }
+
+        // Prevent recoil from moving the actual player camera.
+        if (weaponTransform == playerCamera.transform ||
+            playerCamera.transform.IsChildOf(weaponTransform))
+        {
+            ResetRecoil();
+            return;
+        }
+
+        Transform weaponParent = weaponTransform.parent;
+
+        Vector3 backwardOffset =
+            -playerCamera.transform.forward *
+            currentRecoilDistance;
+
+        Vector3 rotationAxis =
+            playerCamera.transform.right;
+
+        // Convert camera-relative movement to local space.
+        if (weaponParent != null)
+        {
+            backwardOffset =
+                weaponParent.InverseTransformVector(
+                    backwardOffset
+                );
+
+            rotationAxis =
+                weaponParent.InverseTransformDirection(
+                    rotationAxis
+                );
+        }
+
+        targetPosition += backwardOffset;
+
+        Quaternion recoilRotation = Quaternion.AngleAxis(
+            -currentRecoilRotation,
+            rotationAxis.normalized
+        );
+
+        targetRotation =
+            recoilRotation * targetRotation;
+    }
+
+    /// <summary>
+    /// Smoothly returns the weapon to its normal position.
+    /// </summary>
+    private void UpdateRecoilRecovery()
+    {
+        if (!enableRecoil)
+        {
+            ResetRecoil();
+            return;
+        }
+
+        GetRecoilSettings(
+            out _,
+            out _,
+            out float recovery
+        );
+
+        // Use frame-rate-independent recoil recovery.
+        float recoveryFactor = Mathf.Exp(
+            -Mathf.Max(1f, recovery) * Time.deltaTime
+        );
+
+        currentRecoilDistance *= recoveryFactor;
+        currentRecoilRotation *= recoveryFactor;
+
+        // Remove extremely small remaining offsets.
+        if (currentRecoilDistance < 0.00001f)
+        {
+            currentRecoilDistance = 0f;
+        }
+
+        if (currentRecoilRotation < 0.001f)
+        {
+            currentRecoilRotation = 0f;
+        }
+    }
+
+    /// <summary>
+    /// Clears recoil when switching or disabling weapons.
+    /// </summary>
+    private void ResetRecoil()
+    {
+        currentRecoilDistance = 0f;
+        currentRecoilRotation = 0f;
+    }
+
+    #endregion
+
     #region Ammunition Management
 
     private bool ConsumeBallisticRound(
@@ -996,7 +1244,7 @@ public class WeaponController : MonoBehaviour
 
     /// <summary>
     /// Replenishes ammunition for all owned conventional
-    /// weapons regardless of which weapon is equipped.
+    /// weapons without exceeding their reserve limits.
     /// Normal ammunition does not recharge the laser.
     /// </summary>
     public void AddReserveAmmo(int amount)
@@ -1009,12 +1257,14 @@ public class WeaponController : MonoBehaviour
         // Add the full pickup amount to the assault rifle.
         if (ownsAssaultRifle)
         {
-            weaponReserve[(int)WeaponType.AssaultRifle]
-                += amount;
+            AddCappedReserveAmmo(
+                WeaponType.AssaultRifle,
+                amount,
+                maxReserveAmmo
+            );
         }
 
         // Add half the pickup amount to the shotgun.
-        // A pickup containing 24 rounds provides 12 shells.
         if (ownsShotgun)
         {
             int shotgunAmmoAmount = Mathf.Max(
@@ -1022,15 +1272,47 @@ public class WeaponController : MonoBehaviour
                 Mathf.CeilToInt(amount * 0.5f)
             );
 
-            weaponReserve[(int)WeaponType.Shotgun]
-                += shotgunAmmoAmount;
+            AddCappedReserveAmmo(
+                WeaponType.Shotgun,
+                shotgunAmmoAmount,
+                shotgunMaxReserveAmmo
+            );
         }
 
-        // Update the currently equipped weapon's HUD.
         NotifyAmmoChanged();
 
         // Reload an empty equipped weapon after collection.
         CheckAutomaticReload();
+    }
+
+    /// <summary>
+    /// Adds ammunition without exceeding the weapon's
+    /// maximum reserve capacity.
+    /// </summary>
+    private void AddCappedReserveAmmo(
+        WeaponType weapon,
+        int amount,
+        int maximumReserve)
+    {
+        int index = (int)weapon;
+        int capacity = Mathf.Max(0, maximumReserve);
+
+        weaponReserve[index] = Mathf.Clamp(
+            weaponReserve[index],
+            0,
+            capacity
+        );
+
+        int availableSpace =
+            capacity - weaponReserve[index];
+
+        int ammoToAdd = Mathf.Clamp(
+            amount,
+            0,
+            availableSpace
+        );
+
+        weaponReserve[index] += ammoToAdd;
     }
 
     private void NotifyAmmoChanged()
@@ -1043,9 +1325,8 @@ public class WeaponController : MonoBehaviour
     #region Reloading
 
     /// <summary>
-    /// Automatically reloads the equipped conventional
-    /// weapon when its magazine is empty and reserve
-    /// ammunition is available.
+    /// Automatically reloads an empty equipped weapon
+    /// when reserve ammunition is available.
     /// </summary>
     private void CheckAutomaticReload()
     {
@@ -1133,8 +1414,7 @@ public class WeaponController : MonoBehaviour
         ReloadStateChanged?.Invoke(false);
         UpdateAnimationStates();
 
-        // The Update method resumes firing if the
-        // player continues holding the attack button.
+        // Resume firing through the Update method.
     }
 
     #endregion
@@ -1181,10 +1461,19 @@ public class WeaponController : MonoBehaviour
 
         hipFireRotations[index] =
             weaponTransform.localRotation;
+
+        // Store a separate recoil-free weapon pose.
+        baseWeaponPositions[index] =
+            hipFirePositions[index];
+
+        baseWeaponRotations[index] =
+            hipFireRotations[index];
     }
 
     private void ResetWeaponPose(WeaponType weapon)
     {
+        ResetRecoil();
+
         Transform weaponTransform =
             GetAimTransform(weapon);
 
@@ -1194,6 +1483,12 @@ public class WeaponController : MonoBehaviour
         }
 
         int index = (int)weapon;
+
+        baseWeaponPositions[index] =
+            hipFirePositions[index];
+
+        baseWeaponRotations[index] =
+            hipFireRotations[index];
 
         weaponTransform.localPosition =
             hipFirePositions[index];
@@ -1213,6 +1508,10 @@ public class WeaponController : MonoBehaviour
         UpdateAnimationStates();
     }
 
+    /// <summary>
+    /// Smoothly transitions between hip-fire and aiming
+    /// while applying temporary visual recoil.
+    /// </summary>
     private void UpdateAimPosition()
     {
         Transform weaponTransform =
@@ -1220,6 +1519,7 @@ public class WeaponController : MonoBehaviour
 
         if (weaponTransform == null)
         {
+            UpdateRecoilRecovery();
             return;
         }
 
@@ -1259,17 +1559,37 @@ public class WeaponController : MonoBehaviour
             aimTransitionSpeed * Time.deltaTime
         );
 
-        weaponTransform.localPosition = Vector3.Lerp(
-            weaponTransform.localPosition,
+        // Update the base aiming pose independently of recoil.
+        baseWeaponPositions[index] = Vector3.Lerp(
+            baseWeaponPositions[index],
             targetPosition,
             transition
         );
 
-        weaponTransform.localRotation = Quaternion.Slerp(
-            weaponTransform.localRotation,
+        baseWeaponRotations[index] = Quaternion.Slerp(
+            baseWeaponRotations[index],
             targetRotation,
             transition
         );
+
+        Vector3 finalPosition =
+            baseWeaponPositions[index];
+
+        Quaternion finalRotation =
+            baseWeaponRotations[index];
+
+        // Apply recoil only to the final visual pose.
+        ApplyRecoilOffset(
+            weaponTransform,
+            ref finalPosition,
+            ref finalRotation
+        );
+
+        weaponTransform.localPosition = finalPosition;
+        weaponTransform.localRotation = finalRotation;
+
+        // Recover smoothly without changing the base pose.
+        UpdateRecoilRecovery();
     }
 
     #endregion
